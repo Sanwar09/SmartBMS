@@ -1,5 +1,7 @@
 # 🏢 SmartBMS — AI-Powered Autonomous Smart Building Optimization System
 
+> 📹 **PoC Demonstration Video:** [Watch Live Demo Video (Google Drive)](https://drive.google.com/file/d/1rvS3XRxTWoUtZrVlkqlWBIEaxZ8WFxwK/view?usp=drivesdk)
+
 An enterprise-grade, closed-loop Autonomous Building Management System (BMS) that integrates **EnergyPlus 23.2** with **Open-Source Llama LLMs** via the **Model Context Protocol (MCP)** to optimize energy consumption while guaranteeing occupant thermal comfort (**ASHRAE Standard 55**).
 
 ---

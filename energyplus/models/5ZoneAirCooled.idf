@@ -1,0 +1,131 @@
+!-Generator EnergyPlus 23.2.0
+!-Option OriginalOrderTop UseSpecialFormat
+!-NOTE: 5-Zone Commercial Office Building Model (Perimeter 1-4 + Core Zone)
+
+Building,
+  5ZoneAirCooled,          !- Name
+  0.0,                     !- North Axis {deg}
+  City,                    !- Terrain
+  0.04,                    !- Loads Convergence Tolerance Value {W}
+  0.4,                     !- Temperature Convergence Tolerance Value {deltaC}
+  FullInteriorAndExterior, !- Solar Distribution
+  25,                      !- Maximum Number of Warmup Days
+  6;                       !- Minimum Number of Warmup Days
+
+Timestep,4;
+
+GlobalGeometryRules,
+  UpperLeftCorner,         !- Starting Vertex Position
+  CounterClockWise,        !- Vertex Entry Direction
+  Relative;                !- Coordinate System
+
+!- ============================================================================
+!- ZONES DEFINITION
+!- ============================================================================
+Zone,
+  PERIMETER_ZN_1,          !- Name
+  0.0,                     !- Direction of Relative North {deg}
+  0.0, 0.0, 0.0,           !- X,Y,Z {m}
+  1,                       !- Type
+  1,                       !- Multiplier
+  autocalculate,           !- Ceiling Height {m}
+  autocalculate;           !- Volume {m3}
+
+Zone,
+  PERIMETER_ZN_2,          !- Name
+  0.0,                     !- Direction of Relative North {deg}
+  0.0, 0.0, 0.0,           !- X,Y,Z {m}
+  1,                       !- Type
+  1,                       !- Multiplier
+  autocalculate,           !- Ceiling Height {m}
+  autocalculate;           !- Volume {m3}
+
+Zone,
+  PERIMETER_ZN_3,          !- Name
+  0.0,                     !- Direction of Relative North {deg}
+  0.0, 0.0, 0.0,           !- X,Y,Z {m}
+  1,                       !- Type
+  1,                       !- Multiplier
+  autocalculate,           !- Ceiling Height {m}
+  autocalculate;           !- Volume {m3}
+
+Zone,
+  PERIMETER_ZN_4,          !- Name
+  0.0,                     !- Direction of Relative North {deg}
+  0.0, 0.0, 0.0,           !- X,Y,Z {m}
+  1,                       !- Type
+  1,                       !- Multiplier
+  autocalculate,           !- Ceiling Height {m}
+  autocalculate;           !- Volume {m3}
+
+Zone,
+  CORE_ZN,                 !- Name
+  0.0,                     !- Direction of Relative North {deg}
+  0.0, 0.0, 0.0,           !- X,Y,Z {m}
+  1,                       !- Type
+  1,                       !- Multiplier
+  autocalculate,           !- Ceiling Height {m}
+  autocalculate;           !- Volume {m3}
+
+!- ============================================================================
+!- THERMOSTAT SETPOINTS & SCHEDULES (Dynamically overridden by SmartBMS FastMCP)
+!- ============================================================================
+ScheduleTypeLimits,
+  Temperature,             !- Name
+  -60, 200,                !- Range
+  Continuous,              !- Numeric Type
+  Temperature;             !- Unit Type
+
+Schedule:Compact,
+  CLGSETP_SCH,             !- Name
+  Temperature,             !- Schedule Type Limits Name
+  Through: 12/31,          !- Field 1
+  For: AllDays,            !- Field 2
+  Until: 24:00, 24.0;      !- Field 3 (Default Cooling Setpoint: 24.0 C)
+
+Schedule:Compact,
+  HTGSETP_SCH,             !- Name
+  Temperature,             !- Schedule Type Limits Name
+  Through: 12/31,          !- Field 1
+  For: AllDays,            !- Field 2
+  Until: 24:00, 20.0;      !- Field 3 (Default Heating Setpoint: 20.0 C)
+
+ThermostatSetpoint:DualSetpoint,
+  OfficeThermostat,        !- Name
+  HTGSETP_SCH,             !- Heating Setpoint Schedule Name
+  CLGSETP_SCH;             !- Cooling Setpoint Schedule Name
+
+ZoneControl:Thermostat,
+  Zone1Thermostat,         !- Name
+  PERIMETER_ZN_1,          !- Zone Name
+  OfficeThermostat,        !- Control Name
+  ThermostatSetpoint:DualSetpoint, !- Control Type
+  OfficeThermostat;        !- Control Name
+
+ZoneControl:Thermostat,
+  Zone2Thermostat,         !- Name
+  PERIMETER_ZN_2,          !- Zone Name
+  OfficeThermostat,        !- Control Name
+  ThermostatSetpoint:DualSetpoint, !- Control Type
+  OfficeThermostat;        !- Control Name
+
+ZoneControl:Thermostat,
+  Zone3Thermostat,         !- Name
+  PERIMETER_ZN_3,          !- Zone Name
+  OfficeThermostat,        !- Control Name
+  ThermostatSetpoint:DualSetpoint, !- Control Type
+  OfficeThermostat;        !- Control Name
+
+ZoneControl:Thermostat,
+  Zone4Thermostat,         !- Name
+  PERIMETER_ZN_4,          !- Zone Name
+  OfficeThermostat,        !- Control Name
+  ThermostatSetpoint:DualSetpoint, !- Control Type
+  OfficeThermostat;        !- Control Name
+
+ZoneControl:Thermostat,
+  CoreThermostat,          !- Name
+  CORE_ZN,                 !- Zone Name
+  OfficeThermostat,        !- Control Name
+  ThermostatSetpoint:DualSetpoint, !- Control Type
+  OfficeThermostat;        !- Control Name

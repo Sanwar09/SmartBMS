@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kalman Observer — SmartBMS</title>
+  <meta name="description" content="Kalman filter state observer — predicted vs actual building temperatures, innovation norm, and LLM correction feed." />
+  <link rel="stylesheet" href="/css/main.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    .page-sub { font-size:.8rem; color:var(--text-4); margin-top:.2rem; }
+    .section-title { font-size:.75rem; font-weight:700; text-transform:uppercase; letter-spacing:.1em; color:var(--text-4); margin-bottom:1rem; }
+
+    /* Explain card */
+    .explain-card {
+      background:linear-gradient(135deg,rgba(139,92,246,.1),rgba(6,182,212,.07));
+      border:1px solid rgba(139,92,246,.25); border-radius:14px;
+      padding:1.25rem 1.5rem; margin-bottom:1.5rem;
+      display:flex; align-items:flex-start; gap:1rem;
+    }
+    .explain-icon { font-size:1.8rem; flex-shrink:0; }
+    .explain-title { font-size:.85rem; font-weight:700; color:var(--purple); margin-bottom:.35rem; }
+    .explain-text { font-size:.78rem; color:var(--text-3); line-height:1.65; }
+
+    /* Stats */
+    .kalman-stats { display:flex; gap:1rem; margin-bottom:1.5rem; flex-wrap:wrap; }
+    .ks-card {
+      flex:1; min-width:130px; background:var(--bg-card); border-radius:12px;
+      padding:1rem 1.2rem; border:1px solid var(--border);
+    }
+    .ks-label { font-size:.68rem; text-transform:uppercase; letter-spacing:.09em; color:var(--text-5); margin-bottom:.35rem; }
+    .ks-val { font-size:1.6rem; font-weight:800; }
+    .ks-val.purple { color:var(--purple); }
+    .ks-val.cyan { color:var(--cyan); }
+    .ks-val.success { color:var(--success); }
+
+    /* Comparison table */
+    .kalman-table { width:100%; border-collapse:collapse; font-size:.8rem; }
+    .kalman-table th { padding:.6rem .85rem; text-align:left; color:var(--text-5); font-weight:600; text-transform:uppercase; font-size:.62rem; letter-spacing:.08em; border-bottom:1px solid var(--border); }
+    .kalman-table td { padding:.65rem .85rem; color:var(--text-2); border-bottom:1px solid rgba(255,255,255,.04); }
+    .kalman-table tr:hover td { background:rgba(255,255,255,.025); }
+    .innov-chip { font-size:.7rem; font-weight:700; padding:.18rem .5rem; border-radius:6px; }
+    .innov-good { background:rgba(16,185,129,.15); color:var(--success); }
+    .innov-warn { background:rgba(245,158,11,.15); color:var(--warning); }
+    .innov-bad  { background:rgba(239,68,68,.15);  color:var(--danger); }
+    .zone-row-label { font-weight:600; color:var(--text-2); }
+    .delta-val { font-family:monospace; }
+    .delta-pos { color:var(--warning); }
+    .delta-neg { color:var(--cyan); }
+    .delta-ok  { color:var(--success); }
+
+    /* Corrections list */
+    .correction-item {
+      background:var(--bg-surface); border-radius:8px; padding:.75rem 1rem;
+      border-left:3px solid var(--purple); margin-bottom:.5rem;
+      animation:fadeIn .3s ease;
+    }
+    @keyframes fadeIn { from{opacity:0;transform:translateX(-6px);} to{opacity:1;transform:translateX(0);} }
+    .corr-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:.3rem; }
+    .corr-zone { font-size:.68rem; font-weight:700; text-transform:uppercase; color:var(--purple); }
+    .corr-ts { font-size:.62rem; color:var(--text-5); }
+    .corr-text { font-size:.75rem; color:var(--text-3); line-height:1.45; }
+
+    /* Chart */
+    .chart-card { background:var(--bg-card); border-radius:14px; padding:1.25rem; border:1px solid var(--border); }
+    .chart-card .cc-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; }
+    .cc-title { font-size:.88rem; font-weight:600; color:var(--text-2); }
+    .innov-norm-badge {
+      padding:.3rem .8rem; border-radius:20px; font-size:.78rem; font-weight:700;
+      background:rgba(139,92,246,.2); color:var(--purple);
+    }
+
+    /* Main layout */
+    .kalman-layout { display:grid; grid-template-columns:1fr 280px; gap:1.5rem; }
+  </style>
+</head>
+<body>
+<div class="app-layout">
+
+  <!-- SIDEBAR -->
+  <nav class="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-icon">🏢</div>
+      <div class="logo-text">
+        <div class="logo-name">SmartBMS</div>
+        <div class="logo-sub">AI Autonomous</div>
+      </div>
+    </div>
+    <div class="sidebar-nav">
+      <div class="nav-section">Main</div>
+      <a class="nav-item" href="/dashboard"><span class="ni">⊞</span><span class="nl">Overview</span></a>
+      <div class="nav-section">Features</div>
+      <a class="nav-item" href="/pages/energy"><span class="ni">⚡</span><span class="nl">Energy Monitor</span></a>
+      <a class="nav-item" href="/pages/thermal"><span class="ni">🌡️</span><span class="nl">Thermal Map</span></a>
+      <a class="nav-item" href="/pages/agents"><span class="ni">🤖</span><span class="nl">AI Agents</span></a>
+      <a class="nav-item" href="/pages/fault"><span class="ni">⚠️</span><span class="nl">Fault Detection</span><span class="nav-badge" id="fault-badge">0</span></a>
+      <a class="nav-item" href="/pages/audit"><span class="ni">📋</span><span class="nl">Audit Trail</span></a>
+      <a class="nav-item active" href="/pages/kalman"><span class="ni">📐</span><span class="nl">Kalman Observer</span></a>
+    </div>
+    <div class="sidebar-bottom">
+      <div class="sys-row"><span class="s-dot" id="sys-dot"></span><span id="sys-text">Checking...</span></div>
+      <div class="cycle-info" id="cycle-display">Cycle 0</div>
+      <a class="logout-btn" href="/login" onclick="localStorage.removeItem('bms_auth')">Sign Out</a>
+    </div>
+  </nav>
+
+  <!-- MAIN AREA -->
+  <div class="main-area">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div>
+          <div class="breadcrumb">SmartBMS <b>/ Kalman Observer</b></div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div class="ctrl-btns">
+          <button class="btn-ctrl btn-start" onclick="startSim()">▶ START</button>
+          <button class="btn-ctrl btn-step" id="btn-step" onclick="stepSim()">⏭ STEP</button>
+          <button class="btn-ctrl btn-stop" onclick="stopSim()">⏹ STOP</button>
+        </div>
+        <div class="user-pill"><div class="u-avatar">A</div><div class="u-name">Admin</div></div>
+      </div>
+    </header>
+
+    <div class="page-content">
+
+      <!-- PAGE HEADER -->
+      <div style="margin-bottom:1.25rem;">
+        <h1 style="font-size:1.4rem;font-weight:800;color:var(--text-1);margin:0;">📐 Kalman Observer</h1>
+        <div class="page-sub">State estimation · Prediction vs Measurement · LLM prompt correction</div>
+      </div>
+
+      <!-- EXPLANATION CARD -->
+      <div class="explain-card">
+        <div class="explain-icon">🧮</div>
+        <div>
+          <div class="explain-title">What is the Kalman Observer?</div>
+          <div class="explain-text">
+            Each control cycle, the Kalman Observer <strong>predicts</strong> the next building state (temperature per zone) using a linear model.
+            When the real sensor measurement arrives, it computes the <strong>innovation</strong> — the error between prediction and reality.
+            This innovation is fed back into the next LLM prompt as a correction signal, improving AI decision quality over time.
+            A low innovation norm means the model has learned the building dynamics well.
+          </div>
+        </div>
+      </div>
+
+      <!-- STATS ROW -->
+      <div class="kalman-stats">
+        <div class="ks-card">
+          <div class="ks-label">Innovation Norm</div>
+          <div class="ks-val purple" id="stat-innov-norm">—</div>
+        </div>
+        <div class="ks-card">
+          <div class="ks-label">Corrections Applied</div>
+          <div class="ks-val cyan" id="stat-corrections">—</div>
+        </div>
+        <div class="ks-card">
+          <div class="ks-label">Prediction Accuracy</div>
+          <div class="ks-val success" id="stat-accuracy">—</div>
+        </div>
+        <div class="ks-card">
+          <div class="ks-label">Last Update</div>
+          <div style="font-size:1rem;font-weight:700;color:var(--text-3);" id="stat-ts">—</div>
+        </div>
+      </div>
+
+      <!-- MAIN LAYOUT -->
+      <div class="kalman-layout" style="margin-bottom:1.5rem;">
+
+        <!-- LEFT: Comparison table -->
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
+            <div class="section-title" style="margin:0;">Predicted vs Actual Temperature</div>
+            <div class="live-pill"><div class="live-dot"></div> 8s</div>
+          </div>
+          <div style="overflow-x:auto;">
+            <table class="kalman-table">
+              <thead>
+                <tr>
+                  <th>Zone</th>
+                  <th>Predicted °C</th>
+                  <th>Actual °C</th>
+                  <th>Innovation (Δ)</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="kalman-tbody">
+                <tr><td colspan="5"><div class="empty">⏳ Waiting for Kalman data...</div></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- RIGHT: Corrections feed -->
+        <div class="card" style="align-self:start;">
+          <div class="section-title">LLM Corrections Feed</div>
+          <div id="corrections-list">
+            <div class="empty">No corrections yet.</div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- INNOVATION CHART -->
+      <div class="chart-card">
+        <div class="cc-header">
+          <div class="cc-title">📈 Innovation Norm Over Time</div>
+          <div class="innov-norm-badge" id="current-innov">0.000</div>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="innov-chart"></canvas>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="/js/common.js"></script>
+<script src="/js/aria.js"></script>
+<script>
+checkAuth();
+
+const ZONES = ['PERIMETER_ZN_1','PERIMETER_ZN_2','PERIMETER_ZN_3','PERIMETER_ZN_4','CORE_ZN'];
+const ZONE_SHORT = {
+  PERIMETER_ZN_1: 'Perimeter N',
+  PERIMETER_ZN_2: 'Perimeter E',
+  PERIMETER_ZN_3: 'Perimeter S',
+  PERIMETER_ZN_4: 'Perimeter W',
+  CORE_ZN: 'Core Zone',
+};
+
+// Chart setup
+const innovLabels = [];
+const innovData = [];
+
+const ctx = document.getElementById('innov-chart').getContext('2d');
+const innovChart = new Chart(ctx, {
+  type: 'line',
+  data: {
+    labels: innovLabels,
+    datasets: [{
+      label: 'Innovation Norm',
+      data: innovData,
+      borderColor: 'rgba(139,92,246,1)',
+      backgroundColor: 'rgba(139,92,246,0.12)',
+      borderWidth: 2,
+      pointRadius: 3,
+      pointBackgroundColor: 'rgba(139,92,246,1)',
+      tension: 0.4,
+      fill: true,
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: { duration: 300 },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: 'rgba(15,20,40,0.95)',
+        borderColor: 'rgba(255,255,255,.1)',
+        borderWidth: 1,
+        titleColor: '#cbd5e1',
+        bodyColor: '#94a3b8',
+        callbacks: { label: ctx => ` Innovation: ${ctx.parsed.y.toFixed(4)}` }
+      }
+    },
+    scales: {
+      x: {
+        grid: { color: 'rgba(255,255,255,.04)' },
+        ticks: { color: '#64748b', font:{size:10}, maxTicksLimit: 10 }
+      },
+      y: {
+        grid: { color: 'rgba(255,255,255,.04)' },
+        ticks: { color: '#64748b', font:{size:10}, callback: v => v.toFixed(3) }
+      }
+    }
+  }
+});
+
+function ts(iso) {
+  if (!iso) return new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  try { return new Date(iso).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}); }
+  catch { return iso; }
+}
+
+function innovClass(delta) {
+  const abs = Math.abs(delta || 0);
+  if (abs < 0.3) return 'innov-good';
+  if (abs < 1.0) return 'innov-warn';
+  return 'innov-bad';
+}
+
+function innovLabel(delta) {
+  const abs = Math.abs(delta || 0);
+  if (abs < 0.3) return 'Good';
+  if (abs < 1.0) return 'Drifting';
+  return 'High Error';
+}
+
+function deltaClass(d) {
+  if (Math.abs(d) < 0.15) return 'delta-ok';
+  return d > 0 ? 'delta-pos' : 'delta-neg';
+}
+
+function accuracy(norm) {
+  // Approximate accuracy as 100% at norm=0, 0% at norm=5+
+  const pct = Math.max(0, Math.min(100, (1 - norm / 5) * 100));
+  return pct.toFixed(1) + '%';
+}
+
+async function refreshKalman() {
+  try {
+    const r = await fetch('/api/kalman');
+    if (!r.ok) throw new Error();
+    const d = await r.json();
+
+    const predicted = d.predicted_temps || {};
+    const actual = d.actual_temps || {};
+    const innovation = d.innovation || {};
+    const norm = d.innovation_norm || 0;
+    const corrections = d.corrections || [];
+
+    // Stats
+    document.getElementById('stat-innov-norm').textContent = norm.toFixed(4);
+    document.getElementById('stat-corrections').textContent = corrections.length;
+    document.getElementById('stat-accuracy').textContent = accuracy(norm);
+    document.getElementById('stat-ts').textContent = ts();
+    document.getElementById('current-innov').textContent = norm.toFixed(4);
+
+    // Table
+    const zonesWithData = ZONES.filter(z => predicted[z] != null || actual[z] != null);
+    if (zonesWithData.length || Object.keys(predicted).length || Object.keys(actual).length) {
+      const allZones = [...new Set([...Object.keys(predicted), ...Object.keys(actual), ...ZONES])];
+      document.getElementById('kalman-tbody').innerHTML = allZones.map(z => {
+        const pred = predicted[z];
+        const act = actual[z];
+        const innov = innovation[z];
+        const delta = (pred != null && act != null) ? (act - pred) : null;
+        return `
+        <tr>
+          <td class="zone-row-label">${ZONE_SHORT[z] || z}</td>
+          <td>${pred != null ? pred.toFixed(2)+'°C' : '—'}</td>
+          <td>${act != null ? act.toFixed(2)+'°C' : '—'}</td>
+          <td class="delta-val ${delta != null ? deltaClass(delta) : ''}">
+            ${delta != null ? (delta>=0?'+':'')+delta.toFixed(3) : innov != null ? (innov>=0?'+':'')+innov.toFixed(3) : '—'}
+          </td>
+          <td><span class="innov-chip ${innovClass(delta ?? innov)}">${innovLabel(delta ?? innov)}</span></td>
+        </tr>`;
+      }).join('');
+    } else {
+      document.getElementById('kalman-tbody').innerHTML =
+        '<tr><td colspan="5"><div class="empty">No Kalman data — start simulation.</div></td></tr>';
+    }
+
+    // Innovation chart
+    const now = ts();
+    innovLabels.push(now);
+    innovData.push(norm);
+    if (innovLabels.length > 40) { innovLabels.shift(); innovData.shift(); }
+    innovChart.update('none');
+
+    // Corrections list
+    const corrEl = document.getElementById('corrections-list');
+    if (corrections.length) {
+      corrEl.innerHTML = corrections.slice(-10).reverse().map(c => `
+        <div class="correction-item">
+          <div class="corr-header">
+            <div class="corr-zone">${c.zone || 'Global'}</div>
+            <div class="corr-ts">${ts(c.timestamp)}</div>
+          </div>
+          <div class="corr-text">${c.correction || c.message || JSON.stringify(c).substring(0,120)}</div>
+        </div>`).join('');
+    } else {
+      corrEl.innerHTML = '<div class="empty" style="font-size:.75rem;">No corrections yet.</div>';
+    }
+
+  } catch(e) {
+    document.getElementById('kalman-tbody').innerHTML =
+      '<tr><td colspan="5"><div class="empty">⚠️ Could not load Kalman data.</div></td></tr>';
+  }
+}
+
+refreshKalman();
+setInterval(refreshKalman, 8000);
+</script>
+</body>
+</html>

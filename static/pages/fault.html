@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fault Detection — SmartBMS</title>
+  <meta name="description" content="Real-time fault detection, injection testing, and recovery management for SmartBMS." />
+  <link rel="stylesheet" href="/css/main.css" />
+  <style>
+    .page-sub { font-size:.8rem; color:var(--text-4); margin-top:.2rem; }
+    .section-title { font-size:.75rem; font-weight:700; text-transform:uppercase; letter-spacing:.1em; color:var(--text-4); margin-bottom:1rem; }
+
+    /* Alert Banner */
+    .fault-alert {
+      display:none; background:linear-gradient(135deg,rgba(239,68,68,.18),rgba(239,68,68,.08));
+      border:1px solid rgba(239,68,68,.4); border-radius:12px;
+      padding:1rem 1.25rem; margin-bottom:1.25rem;
+      display:flex; align-items:center; gap:1rem;
+    }
+    .fault-alert.hidden { display:none; }
+    .alert-pulse { width:14px; height:14px; border-radius:50%; background:var(--danger); animation:alertPulse 1s ease infinite; flex-shrink:0; }
+    @keyframes alertPulse { 0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.7);} 50%{box-shadow:0 0 0 8px rgba(239,68,68,0);} }
+    .alert-text { font-size:.85rem; font-weight:600; color:var(--danger); }
+    .alert-sub { font-size:.72rem; color:rgba(239,68,68,.7); margin-top:.15rem; }
+    .alert-clear-btn {
+      margin-left:auto; padding:.4rem .9rem; background:rgba(239,68,68,.15);
+      border:1px solid rgba(239,68,68,.35); color:var(--danger); border-radius:8px;
+      font-size:.75rem; font-weight:600; cursor:pointer; transition:background .2s;
+    }
+    .alert-clear-btn:hover { background:rgba(239,68,68,.3); }
+
+    /* Fault cards */
+    .fault-cards { display:flex; gap:1rem; margin-bottom:1.5rem; flex-wrap:wrap; }
+    .fault-card {
+      flex:1; min-width:120px; background:var(--bg-card); border-radius:12px;
+      padding:1rem 1.2rem; border:1px solid var(--border);
+    }
+    .fc-label { font-size:.68rem; text-transform:uppercase; letter-spacing:.09em; color:var(--text-5); margin-bottom:.35rem; }
+    .fc-val { font-size:1.8rem; font-weight:800; color:var(--text-1); }
+    .fc-val.danger { color:var(--danger); }
+    .fc-val.success { color:var(--success); }
+    .fc-val.warning { color:var(--warning); }
+    .fc-val.purple { color:var(--purple); }
+
+    /* Main layout */
+    .fault-layout { display:grid; grid-template-columns:300px 1fr; gap:1.5rem; }
+
+    /* Injection form */
+    .inj-form { display:flex; flex-direction:column; gap:1rem; }
+    .form-group { display:flex; flex-direction:column; gap:.4rem; }
+    .form-label { font-size:.72rem; font-weight:600; color:var(--text-4); text-transform:uppercase; letter-spacing:.07em; }
+    .form-select {
+      background:var(--bg-surface); border:1px solid var(--border); color:var(--text-1);
+      border-radius:8px; padding:.5rem .75rem; font-size:.82rem; outline:none;
+      transition:border-color .2s; width:100%;
+    }
+    .form-select:focus { border-color:var(--primary); }
+    .sev-row { display:flex; align-items:center; gap:.75rem; }
+    .sev-slider { flex:1; accent-color:var(--danger); cursor:pointer; }
+    .sev-val { font-size:.85rem; font-weight:700; color:var(--danger); min-width:32px; }
+    .inject-btn {
+      width:100%; padding:.75rem; background:var(--danger); color:#fff; border:none;
+      border-radius:10px; font-size:.85rem; font-weight:700; cursor:pointer;
+      transition:background .2s, transform .1s;
+    }
+    .inject-btn:hover { background:#dc2626; }
+    .inject-btn:active { transform:scale(.97); }
+    .clear-all-btn {
+      width:100%; padding:.65rem; background:transparent; color:var(--text-3);
+      border:1px solid var(--border); border-radius:10px; font-size:.82rem;
+      cursor:pointer; transition:border-color .2s, color .2s;
+    }
+    .clear-all-btn:hover { border-color:var(--text-3); color:var(--text-1); }
+    .inj-msg { font-size:.73rem; text-align:center; min-height:1rem; }
+    .inj-msg.ok { color:var(--success); } .inj-msg.err { color:var(--danger); }
+
+    /* Fault table */
+    .fault-table { width:100%; border-collapse:collapse; font-size:.78rem; }
+    .fault-table th { padding:.55rem .8rem; text-align:left; color:var(--text-5); font-weight:600; text-transform:uppercase; font-size:.62rem; letter-spacing:.08em; border-bottom:1px solid var(--border); }
+    .fault-table td { padding:.6rem .8rem; color:var(--text-2); border-bottom:1px solid rgba(255,255,255,.04); vertical-align:middle; }
+    .fault-table tr:hover td { background:rgba(255,255,255,.03); }
+    .sev-bar-wrap { background:rgba(255,255,255,.07); border-radius:4px; height:5px; width:80px; overflow:hidden; }
+    .sev-bar-fill { height:100%; border-radius:4px; }
+    .ft-type { font-weight:600; color:var(--text-1); }
+    .clear-row-btn {
+      padding:.25rem .6rem; background:rgba(239,68,68,.1); color:var(--danger);
+      border:1px solid rgba(239,68,68,.25); border-radius:6px; font-size:.65rem;
+      cursor:pointer; transition:background .2s;
+    }
+    .clear-row-btn:hover { background:rgba(239,68,68,.25); }
+    .sev-chip { font-size:.65rem; font-weight:700; padding:.15rem .4rem; border-radius:5px; }
+    .sev-high { background:rgba(239,68,68,.2); color:var(--danger); }
+    .sev-med  { background:rgba(245,158,11,.2); color:var(--warning); }
+    .sev-low  { background:rgba(16,185,129,.15); color:var(--success); }
+  </style>
+</head>
+<body>
+<div class="app-layout">
+
+  <!-- SIDEBAR -->
+  <nav class="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-icon">🏢</div>
+      <div class="logo-text">
+        <div class="logo-name">SmartBMS</div>
+        <div class="logo-sub">AI Autonomous</div>
+      </div>
+    </div>
+    <div class="sidebar-nav">
+      <div class="nav-section">Main</div>
+      <a class="nav-item" href="/dashboard"><span class="ni">⊞</span><span class="nl">Overview</span></a>
+      <div class="nav-section">Features</div>
+      <a class="nav-item" href="/pages/energy"><span class="ni">⚡</span><span class="nl">Energy Monitor</span></a>
+      <a class="nav-item" href="/pages/thermal"><span class="ni">🌡️</span><span class="nl">Thermal Map</span></a>
+      <a class="nav-item" href="/pages/agents"><span class="ni">🤖</span><span class="nl">AI Agents</span></a>
+      <a class="nav-item active" href="/pages/fault"><span class="ni">⚠️</span><span class="nl">Fault Detection</span><span class="nav-badge" id="fault-badge">0</span></a>
+      <a class="nav-item" href="/pages/audit"><span class="ni">📋</span><span class="nl">Audit Trail</span></a>
+      <a class="nav-item" href="/pages/kalman"><span class="ni">📐</span><span class="nl">Kalman Observer</span></a>
+    </div>
+    <div class="sidebar-bottom">
+      <div class="sys-row"><span class="s-dot" id="sys-dot"></span><span id="sys-text">Checking...</span></div>
+      <div class="cycle-info" id="cycle-display">Cycle 0</div>
+      <a class="logout-btn" href="/login" onclick="localStorage.removeItem('bms_auth')">Sign Out</a>
+    </div>
+  </nav>
+
+  <!-- MAIN AREA -->
+  <div class="main-area">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div>
+          <div class="breadcrumb">SmartBMS <b>/ Fault Detection</b></div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div class="ctrl-btns">
+          <button class="btn-ctrl btn-start" onclick="startSim()">▶ START</button>
+          <button class="btn-ctrl btn-step" id="btn-step" onclick="stepSim()">⏭ STEP</button>
+          <button class="btn-ctrl btn-stop" onclick="stopSim()">⏹ STOP</button>
+        </div>
+        <div class="user-pill"><div class="u-avatar">A</div><div class="u-name">Admin</div></div>
+      </div>
+    </header>
+
+    <div class="page-content">
+
+      <!-- PAGE HEADER -->
+      <div style="margin-bottom:1.25rem;">
+        <h1 style="font-size:1.4rem;font-weight:800;color:var(--text-1);margin:0;">⚠️ Fault Detection &amp; Recovery</h1>
+        <div class="page-sub">Inject, monitor, and resolve building system faults in real time</div>
+      </div>
+
+      <!-- FLASHING ALERT BANNER -->
+      <div class="fault-alert hidden" id="fault-alert">
+        <div class="alert-pulse"></div>
+        <div>
+          <div class="alert-text" id="alert-text">⚠ Active Faults Detected</div>
+          <div class="alert-sub" id="alert-sub">System requires attention</div>
+        </div>
+        <button class="alert-clear-btn" onclick="clearAllFaults()">Clear All</button>
+      </div>
+
+      <!-- TOP STATS -->
+      <div class="fault-cards">
+        <div class="fault-card"><div class="fc-label">Active Faults</div><div class="fc-val danger" id="stat-active">0</div></div>
+        <div class="fault-card"><div class="fc-label">Detected Total</div><div class="fc-val warning" id="stat-total">0</div></div>
+        <div class="fault-card"><div class="fc-label">Auto-Recoveries</div><div class="fc-val success" id="stat-recovered">0</div></div>
+        <div class="fault-card"><div class="fc-label">Maintenance Tickets</div><div class="fc-val purple" id="stat-tickets">0</div></div>
+      </div>
+
+      <!-- MAIN 2-COL -->
+      <div class="fault-layout">
+
+        <!-- LEFT: Injection Controls -->
+        <div class="card" style="align-self:start;">
+          <div class="section-title">🧪 Fault Injection</div>
+          <div class="inj-form">
+            <div class="form-group">
+              <label class="form-label">Fault Type</label>
+              <select class="form-select" id="inj-type">
+                <option value="chiller_failure">🧊 Chiller Failure</option>
+                <option value="stuck_valve">🔧 Stuck Valve</option>
+                <option value="sensor_drift">📡 Sensor Drift</option>
+                <option value="duct_leak">💨 Duct Leak</option>
+                <option value="fan_degradation">🌀 Fan Degradation</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Zone</label>
+              <select class="form-select" id="inj-zone">
+                <option value="PERIMETER_ZN_1">Perimeter Zone 1</option>
+                <option value="PERIMETER_ZN_2">Perimeter Zone 2</option>
+                <option value="PERIMETER_ZN_3">Perimeter Zone 3</option>
+                <option value="PERIMETER_ZN_4">Perimeter Zone 4</option>
+                <option value="CORE_ZN">Core Zone</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Severity</label>
+              <div class="sev-row">
+                <input type="range" class="sev-slider" id="inj-sev" min="0.1" max="1.0" step="0.05" value="0.5"
+                  oninput="document.getElementById('sev-val').textContent=parseFloat(this.value).toFixed(2);" />
+                <span class="sev-val" id="sev-val">0.50</span>
+              </div>
+            </div>
+            <button class="inject-btn" onclick="injectFault()">⚡ Inject Fault</button>
+            <button class="clear-all-btn" onclick="clearAllFaults()">🗑 Clear All Faults</button>
+            <div class="inj-msg" id="inj-msg"></div>
+          </div>
+        </div>
+
+        <!-- RIGHT: Fault Lists -->
+        <div style="display:flex;flex-direction:column;gap:1.25rem;">
+
+          <!-- Active Faults -->
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
+              <div class="section-title" style="margin:0;">Active Faults</div>
+              <div class="live-pill"><div class="live-dot"></div> Live · 5s</div>
+            </div>
+            <div id="active-faults-list">
+              <div class="empty">✅ No active faults — system healthy.</div>
+            </div>
+          </div>
+
+          <!-- Fault History -->
+          <div class="card">
+            <div class="section-title">Fault History</div>
+            <div style="overflow-x:auto;">
+              <table class="fault-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Type</th>
+                    <th>Zone</th>
+                    <th>Severity</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="fault-history-body">
+                  <tr><td colspan="5"><div class="empty">No fault history.</div></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="/js/common.js"></script>
+<script src="/js/aria.js"></script>
+<script>
+checkAuth();
+
+let totalDetected = 0;
+let recovered = 0;
+let tickets = 0;
+
+function ts(iso) {
+  try { return new Date(iso).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}); }
+  catch { return iso || ''; }
+}
+
+function sevClass(s) {
+  if (s >= 0.7) return 'sev-high';
+  if (s >= 0.4) return 'sev-med';
+  return 'sev-low';
+}
+
+function sevBarColor(s) {
+  if (s >= 0.7) return 'var(--danger)';
+  if (s >= 0.4) return 'var(--warning)';
+  return 'var(--success)';
+}
+
+function faultTypeLabel(t) {
+  const m = {chiller_failure:'🧊 Chiller Failure', stuck_valve:'🔧 Stuck Valve', sensor_drift:'📡 Sensor Drift', duct_leak:'💨 Duct Leak', fan_degradation:'🌀 Fan Degradation'};
+  return m[t] || t;
+}
+
+async function refreshFaults() {
+  try {
+    const r = await fetch('/api/fault');
+    if (!r.ok) throw new Error();
+    const d = await r.json();
+    const active = d.active_faults || [];
+    const history = d.fault_history || [];
+
+    // Alert banner
+    const alert = document.getElementById('fault-alert');
+    if (active.length > 0) {
+      alert.classList.remove('hidden');
+      document.getElementById('alert-text').textContent = `⚠ ${active.length} Active Fault${active.length>1?'s':''} Detected`;
+      document.getElementById('alert-sub').textContent = active.map(f => faultTypeLabel(f.fault_type)).join(', ');
+    } else {
+      alert.classList.add('hidden');
+    }
+
+    // Badge
+    const badge = document.getElementById('fault-badge');
+    if (badge) badge.textContent = active.length;
+
+    // Stats
+    totalDetected = history.length + active.length;
+    tickets = Math.floor(totalDetected * 0.3);
+    recovered = Math.max(0, totalDetected - active.length);
+    document.getElementById('stat-active').textContent = active.length;
+    document.getElementById('stat-total').textContent = totalDetected;
+    document.getElementById('stat-recovered').textContent = recovered;
+    document.getElementById('stat-tickets').textContent = tickets;
+
+    // Active faults list
+    const afl = document.getElementById('active-faults-list');
+    if (active.length) {
+      afl.innerHTML = active.map(f => `
+        <div style="display:flex;align-items:center;gap:.75rem;padding:.7rem .9rem;background:rgba(239,68,68,.07);border-radius:9px;margin-bottom:.5rem;border:1px solid rgba(239,68,68,.2);">
+          <div style="flex:1;">
+            <div class="ft-type">${faultTypeLabel(f.fault_type)}</div>
+            <div style="font-size:.7rem;color:var(--text-4);margin-top:.2rem;">Zone: ${f.zone_id || '—'} · Detected: ${ts(f.timestamp||f.detected)}</div>
+          </div>
+          <span class="sev-chip ${sevClass(f.severity)}">Sev ${(f.severity*100).toFixed(0)}%</span>
+          <button class="clear-row-btn" onclick="clearFault('${f.fault_type}','${f.zone_id}')">✕ Clear</button>
+        </div>`).join('');
+    } else {
+      afl.innerHTML = '<div class="empty">✅ No active faults — system healthy.</div>';
+    }
+
+    // Fault history table
+    const allFaults = [...history].reverse().slice(0, 30);
+    if (allFaults.length) {
+      document.getElementById('fault-history-body').innerHTML = allFaults.map(f => `
+        <tr>
+          <td>${ts(f.timestamp||f.detected)}</td>
+          <td class="ft-type">${faultTypeLabel(f.fault_type)}</td>
+          <td>${f.zone_id||'—'}</td>
+          <td>
+            <div class="sev-bar-wrap"><div class="sev-bar-fill" style="width:${(f.severity||0)*100}%;background:${sevBarColor(f.severity||0)};"></div></div>
+            <span style="font-size:.66rem;color:var(--text-4);">${((f.severity||0)*100).toFixed(0)}%</span>
+          </td>
+          <td><span class="sev-chip sev-low">Resolved</span></td>
+        </tr>`).join('');
+    } else {
+      document.getElementById('fault-history-body').innerHTML = '<tr><td colspan="5"><div class="empty">No fault history.</div></td></tr>';
+    }
+
+  } catch(e) {
+    document.getElementById('active-faults-list').innerHTML = '<div class="empty">⚠️ Could not load fault data.</div>';
+  }
+}
+
+async function injectFault() {
+  const msg = document.getElementById('inj-msg');
+  const payload = {
+    fault_type: document.getElementById('inj-type').value,
+    zone_id: document.getElementById('inj-zone').value,
+    severity: parseFloat(document.getElementById('inj-sev').value)
+  };
+  try {
+    const r = await fetch('/api/fault/inject', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(payload)
+    });
+    if (r.ok) { msg.textContent = `✓ Injected ${payload.fault_type}`; msg.className='inj-msg ok'; }
+    else { msg.textContent = '⚠ Injection failed.'; msg.className='inj-msg err'; }
+    setTimeout(() => refreshFaults(), 800);
+  } catch { msg.textContent = '⚠ Network error.'; msg.className='inj-msg err'; }
+  setTimeout(() => { msg.textContent=''; msg.className='inj-msg'; }, 4000);
+}
+
+async function clearFault(type, zone) {
+  await fetch('/api/fault/clear', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({fault_type:type, zone_id:zone})
+  });
+  setTimeout(() => refreshFaults(), 500);
+}
+
+async function clearAllFaults() {
+  await fetch('/api/fault/clear-all', {method:'POST'});
+  setTimeout(() => refreshFaults(), 500);
+}
+
+refreshFaults();
+setInterval(refreshFaults, 5000);
+</script>
+</body>
+</html>

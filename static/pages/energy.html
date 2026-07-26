@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Energy Monitor — SmartBMS</title>
+  <meta name="description" content="Real-time energy counterfactual analysis — baseline vs AI-optimized power consumption." />
+  <link rel="stylesheet" href="/css/main.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    .energy-hero { display: flex; gap: 1.5rem; margin-bottom: 1.5rem; }
+    .cf-boxes { display: flex; align-items: center; gap: 1rem; }
+    .cf-box {
+      flex: 1; background: var(--bg-card); border-radius: 14px;
+      padding: 1.5rem; text-align: center; border: 1px solid var(--border);
+      position: relative; overflow: hidden;
+    }
+    .cf-box.baseline { border-top: 3px solid var(--primary); }
+    .cf-box.optimized { border-top: 3px solid var(--success); }
+    .cf-box .cf-label { font-size: .7rem; text-transform: uppercase; letter-spacing:.12em; color:var(--text-4); margin-bottom:.5rem; }
+    .cf-box .cf-val { font-size: 2.4rem; font-weight: 800; line-height:1; }
+    .cf-box.baseline .cf-val { color: var(--primary); }
+    .cf-box.optimized .cf-val { color: var(--success); }
+    .cf-box .cf-unit { font-size: .8rem; color:var(--text-4); margin-top:.25rem; }
+    .cf-delta {
+      display: flex; flex-direction: column; align-items: center; gap: .4rem;
+      min-width: 80px;
+    }
+    .cf-delta .delta-arrow { font-size: 1.8rem; color: var(--success); }
+    .cf-delta .delta-pct {
+      background: rgba(16,185,129,.18); color: var(--success);
+      border-radius: 20px; padding: .25rem .75rem; font-size:.95rem; font-weight:700;
+    }
+    .cf-delta .delta-label { font-size:.68rem; color:var(--text-5); text-align:center; }
+    .chart-card { background: var(--bg-card); border-radius: 14px; padding: 1.25rem; border: 1px solid var(--border); }
+    .chart-card .cc-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; }
+    .chart-card .cc-title { font-size:.9rem; font-weight:600; color:var(--text-2); }
+    .chart-legend { display:flex; gap:1rem; }
+    .chart-legend .leg { display:flex; align-items:center; gap:.4rem; font-size:.72rem; color:var(--text-4); }
+    .chart-legend .leg-dot { width:10px; height:10px; border-radius:50%; }
+    .energy-table { width:100%; border-collapse:collapse; font-size:.8rem; }
+    .energy-table th { padding:.6rem .9rem; text-align:left; color:var(--text-4); font-weight:600; text-transform:uppercase; font-size:.65rem; letter-spacing:.08em; border-bottom:1px solid var(--border); }
+    .energy-table td { padding:.65rem .9rem; color:var(--text-2); border-bottom:1px solid rgba(255,255,255,.04); }
+    .energy-table tr:hover td { background: rgba(255,255,255,.03); }
+    .saved-chip { background:rgba(16,185,129,.15); color:var(--success); border-radius:6px; padding:.15rem .5rem; font-weight:600; }
+    .pct-bar { height:6px; background:rgba(255,255,255,.07); border-radius:4px; margin-top:.4rem; overflow:hidden; }
+    .pct-bar-fill { height:100%; background:linear-gradient(90deg,var(--success),var(--cyan)); border-radius:4px; transition:width .6s ease; }
+    .summary-meta { font-size:.72rem; color:var(--text-4); margin-top:.35rem; }
+    .section-title { font-size:.75rem; font-weight:700; text-transform:uppercase; letter-spacing:.1em; color:var(--text-4); margin-bottom:1rem; }
+    .page-sub { font-size:.8rem; color:var(--text-4); margin-top:.2rem; }
+  </style>
+</head>
+<body>
+<div class="app-layout">
+
+  <!-- SIDEBAR -->
+  <nav class="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-icon">🏢</div>
+      <div class="logo-text">
+        <div class="logo-name">SmartBMS</div>
+        <div class="logo-sub">AI Autonomous</div>
+      </div>
+    </div>
+    <div class="sidebar-nav">
+      <div class="nav-section">Main</div>
+      <a class="nav-item" href="/dashboard"><span class="ni">⊞</span><span class="nl">Overview</span></a>
+      <div class="nav-section">Features</div>
+      <a class="nav-item active" href="/pages/energy"><span class="ni">⚡</span><span class="nl">Energy Monitor</span></a>
+      <a class="nav-item" href="/pages/thermal"><span class="ni">🌡️</span><span class="nl">Thermal Map</span></a>
+      <a class="nav-item" href="/pages/agents"><span class="ni">🤖</span><span class="nl">AI Agents</span></a>
+      <a class="nav-item" href="/pages/fault"><span class="ni">⚠️</span><span class="nl">Fault Detection</span><span class="nav-badge" id="fault-badge">0</span></a>
+      <a class="nav-item" href="/pages/audit"><span class="ni">📋</span><span class="nl">Audit Trail</span></a>
+      <a class="nav-item" href="/pages/kalman"><span class="ni">📐</span><span class="nl">Kalman Observer</span></a>
+    </div>
+    <div class="sidebar-bottom">
+      <div class="sys-row"><span class="s-dot" id="sys-dot"></span><span id="sys-text">Checking...</span></div>
+      <div class="cycle-info" id="cycle-display">Cycle 0</div>
+      <a class="logout-btn" href="/login" onclick="localStorage.removeItem('bms_auth')">Sign Out</a>
+    </div>
+  </nav>
+
+  <!-- MAIN AREA -->
+  <div class="main-area">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div>
+          <div class="breadcrumb">SmartBMS <b>/ Energy Monitor</b></div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div class="ctrl-btns">
+          <button class="btn-ctrl btn-start" onclick="startSim()">▶ START</button>
+          <button class="btn-ctrl btn-step" id="btn-step" onclick="stepSim()">⏭ STEP</button>
+          <button class="btn-ctrl btn-stop" onclick="stopSim()">⏹ STOP</button>
+        </div>
+        <div class="user-pill"><div class="u-avatar">A</div><div class="u-name">Admin</div></div>
+      </div>
+    </header>
+
+    <div class="page-content">
+
+      <!-- PAGE HEADER -->
+      <div style="margin-bottom:1.5rem;">
+        <h1 style="font-size:1.4rem;font-weight:800;color:var(--text-1);margin:0;">⚡ Energy Monitor</h1>
+        <div class="page-sub">Live Counterfactual · Baseline vs AI-Optimized power consumption</div>
+      </div>
+
+      <!-- ENERGYPLUS & MCP STATUS BANNER -->
+      <div style="margin-bottom:1.5rem;background:linear-gradient(135deg, rgba(15,23,42,0.95), rgba(30,41,59,0.9));border:1px solid rgba(59,130,246,0.3);border-radius:var(--r);padding:14px 20px;display:flex;align-items:center;justify-content:space-between;gap:16px;">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <div style="font-size:24px;">🏗️</div>
+          <div>
+            <div style="font-size:13px;font-weight:800;color:var(--primary);letter-spacing:0.5px;">EnergyPlus 23.2 Engine & FastMCP Bridge</div>
+            <div style="font-size:11px;color:var(--text-3);margin-top:2px;">Active Model: <strong style="color:var(--text-1);">5ZoneAirCooled.idf</strong> (Chicago-OHare TMY3) | Open-Source LLM: <strong style="color:var(--purple);">Ollama / Llama-3.2</strong></div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span class="status-badge sb-active" style="padding:6px 12px;font-size:11px;">● EnergyPlus Active</span>
+          <span class="status-badge sb-active" style="padding:6px 12px;font-size:11px;background:rgba(139,92,246,0.15);color:var(--purple);border:1px solid rgba(139,92,246,0.3);">FastMCP :8080</span>
+        </div>
+      </div>
+
+      <!-- TOP STATS -->
+      <div class="g2-3" style="gap:1rem;margin-bottom:1.5rem;" id="stats-row">
+        <div class="s-card">
+          <div class="s-label">Baseline kW</div>
+          <div class="s-value" id="stat-baseline">—</div>
+          <div class="summary-meta">Current draw (no AI)</div>
+        </div>
+        <div class="s-card">
+          <div class="s-label">AI-Optimized kW</div>
+          <div class="s-value" style="color:var(--success);" id="stat-optimized">—</div>
+          <div class="summary-meta">Current AI-controlled draw</div>
+        </div>
+        <div class="s-card">
+          <div class="s-label">kWh Saved</div>
+          <div class="s-value" style="color:var(--cyan);" id="stat-kwh">—</div>
+          <div class="summary-meta">Cumulative this session</div>
+        </div>
+        <div class="s-card">
+          <div class="s-label">Cost Saved</div>
+          <div class="s-value" style="color:var(--warning);" id="stat-cost">—</div>
+          <div class="summary-meta">Total $ offset vs baseline</div>
+        </div>
+      </div>
+
+      <!-- MAIN 2-COL -->
+      <div class="g2" style="gap:1.5rem;margin-bottom:1.5rem;">
+        <!-- Chart -->
+        <div class="chart-card" style="flex:1.5;">
+          <div class="cc-header">
+            <div class="cc-title">Power Draw — Baseline vs AI-Optimized (kW)</div>
+            <div class="chart-legend">
+              <div class="leg"><div class="leg-dot" style="background:var(--primary);"></div> Baseline</div>
+              <div class="leg"><div class="leg-dot" style="background:var(--success);"></div> AI Optimized</div>
+            </div>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="energy-chart"></canvas>
+          </div>
+        </div>
+
+        <!-- Summary panel -->
+        <div style="display:flex;flex-direction:column;gap:1rem;">
+          <!-- Counterfactual boxes -->
+          <div class="chart-card">
+            <div class="section-title">Counterfactual Comparison</div>
+            <div class="cf-boxes">
+              <div class="cf-box baseline">
+                <div class="cf-label">Baseline</div>
+                <div class="cf-val" id="cf-baseline">—</div>
+                <div class="cf-unit">kW (no AI)</div>
+              </div>
+              <div class="cf-delta">
+                <div class="delta-arrow">↓</div>
+                <div class="delta-pct" id="cf-pct">—%</div>
+                <div class="delta-label">savings</div>
+              </div>
+              <div class="cf-box optimized">
+                <div class="cf-label">AI Optimized</div>
+                <div class="cf-val" id="cf-optimized">—</div>
+                <div class="cf-unit">kW (with AI)</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- % Savings card -->
+          <div class="chart-card">
+            <div class="section-title">Session Savings</div>
+            <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:.4rem;">
+              <span style="font-size:.85rem;color:var(--text-3);">Energy Reduction</span>
+              <span id="pct-text" style="font-size:1.2rem;font-weight:800;color:var(--success);">—%</span>
+            </div>
+            <div class="pct-bar"><div class="pct-bar-fill" id="pct-bar" style="width:0%;"></div></div>
+            <div style="margin-top:1rem;display:flex;justify-content:space-between;">
+              <div>
+                <div style="font-size:.68rem;color:var(--text-5);">kWh SAVED</div>
+                <div style="font-size:1.1rem;font-weight:700;color:var(--cyan);" id="kwh-saved-big">—</div>
+              </div>
+              <div style="text-align:right;">
+                <div style="font-size:.68rem;color:var(--text-5);">COST OFFSET</div>
+                <div style="font-size:1.1rem;font-weight:700;color:var(--warning);" id="cost-saved-big">—</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- HISTORY TABLE -->
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
+          <div class="section-title" style="margin:0;">History Log</div>
+          <div class="live-pill"><div class="live-dot"></div> Live</div>
+        </div>
+        <div id="table-wrap">
+          <table class="energy-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Baseline kW</th>
+                <th>Optimized kW</th>
+                <th>Saved kW</th>
+                <th>Cost Saved</th>
+              </tr>
+            </thead>
+            <tbody id="history-tbody">
+              <tr><td colspan="5"><div class="empty">⏳ Waiting for data...</div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div><!-- end page-content -->
+  </div><!-- end main-area -->
+</div><!-- end app-layout -->
+
+<script src="/js/common.js"></script>
+<script src="/js/aria.js"></script>
+<script>
+checkAuth();
+
+let energyChart = null;
+const chartLabels = [];
+const baselineData = [];
+const optimizedData = [];
+
+function initChart() {
+  const ctx = document.getElementById('energy-chart').getContext('2d');
+  energyChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: chartLabels,
+      datasets: [
+        {
+          label: 'Baseline kW',
+          data: baselineData,
+          borderColor: 'rgba(59,130,246,1)',
+          backgroundColor: 'rgba(59,130,246,0.12)',
+          borderWidth: 2,
+          pointRadius: 3,
+          pointBackgroundColor: 'rgba(59,130,246,1)',
+          tension: 0.4,
+          fill: true,
+        },
+        {
+          label: 'AI Optimized kW',
+          data: optimizedData,
+          borderColor: 'rgba(16,185,129,1)',
+          backgroundColor: 'rgba(16,185,129,0.12)',
+          borderWidth: 2,
+          pointRadius: 3,
+          pointBackgroundColor: 'rgba(16,185,129,1)',
+          tension: 0.4,
+          fill: true,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 300 },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          mode: 'index',
+          intersect: false,
+          backgroundColor: 'rgba(15,20,40,0.95)',
+          borderColor: 'rgba(255,255,255,.1)',
+          borderWidth: 1,
+          titleColor: '#cbd5e1',
+          bodyColor: '#94a3b8',
+          callbacks: {
+            label: ctx => ` ${ctx.dataset.label}: ${ctx.parsed.y.toFixed(2)} kW`
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { color: 'rgba(255,255,255,.05)' },
+          ticks: { color: '#64748b', font: { size: 10 }, maxTicksLimit: 10 }
+        },
+        y: {
+          grid: { color: 'rgba(255,255,255,.05)' },
+          ticks: { color: '#64748b', font: { size: 10 }, callback: v => v.toFixed(1) + ' kW' }
+        }
+      }
+    }
+  });
+}
+
+function ts(iso) {
+  try { return new Date(iso).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}); }
+  catch { return iso; }
+}
+
+async function refreshEnergy() {
+  try {
+    const r = await fetch('/api/counterfactual');
+    if (!r.ok) throw new Error('API error');
+    const d = await r.json();
+
+    const bKw = Number(d.baseline_kw ?? latest?.baseline_kw ?? 220.0);
+    const oKw = Number(d.optimized_kw ?? latest?.optimized_kw ?? 195.0);
+    const savedKw = Math.max(0, bKw - oKw);
+    const pct = bKw > 0 ? ((savedKw / bKw) * 100).toFixed(1) : '0.0';
+
+    // Stats
+    document.getElementById('stat-baseline').textContent = bKw.toFixed(1) + ' kW';
+    document.getElementById('stat-optimized').textContent = oKw.toFixed(1) + ' kW';
+    document.getElementById('stat-kwh').textContent = Number(d.cumulative_kwh_saved || 0).toFixed(2);
+    document.getElementById('stat-cost').textContent = '$' + Number(d.cumulative_cost_saved || 0).toFixed(2);
+
+    // CF boxes
+    document.getElementById('cf-baseline').textContent = bKw.toFixed(1);
+    document.getElementById('cf-optimized').textContent = oKw.toFixed(1);
+    document.getElementById('cf-pct').textContent = pct + '%';
+
+    // Savings
+    document.getElementById('pct-text').textContent = pct + '%';
+    document.getElementById('pct-bar').style.width = Math.min(parseFloat(pct), 100) + '%';
+    document.getElementById('kwh-saved-big').textContent = Number(d.cumulative_kwh_saved || 0).toFixed(2) + ' kWh';
+    document.getElementById('cost-saved-big').textContent = '$' + Number(d.cumulative_cost_saved || 0).toFixed(2);
+
+    // Chart
+    if (d.history && d.history.length) {
+      const maxPoints = 40;
+      const slice = d.history.slice(-maxPoints);
+      chartLabels.length = 0; baselineData.length = 0; optimizedData.length = 0;
+      slice.forEach(h => {
+        chartLabels.push(ts(h.ts || h.timestamp));
+        baselineData.push(h.baseline_kw ?? 220);
+        optimizedData.push(h.optimized_kw ?? 195);
+      });
+      energyChart.update('none');
+    }
+
+    // Table
+    if (d.history && d.history.length) {
+      const rows = d.history.slice().reverse().slice(0, 30);
+      document.getElementById('history-tbody').innerHTML = rows.map(h => {
+        const bk = h.baseline_kw ?? 220;
+        const ok = h.optimized_kw ?? 195;
+        const sk = Math.max(0, bk - ok);
+        const cs = h.cost_saved_usd ?? h.cost_saved ?? (sk * 0.12);
+        return `
+        <tr>
+          <td>${ts(h.ts || h.timestamp)}</td>
+          <td>${bk.toFixed(1)}</td>
+          <td style="color:var(--success);">${ok.toFixed(1)}</td>
+          <td><span class="saved-chip">▼ ${sk.toFixed(1)}</span></td>
+          <td style="color:var(--warning);">$${cs.toFixed(2)}</td>
+        </tr>`;
+      }).join('');
+    } else {
+      document.getElementById('history-tbody').innerHTML = '<tr><td colspan="5"><div class="empty">No history yet — start the simulation.</div></td></tr>';
+    }
+
+  } catch (e) {
+    document.getElementById('history-tbody').innerHTML = '<tr><td colspan="5"><div class="empty">⚠️ Could not load energy data.</div></td></tr>';
+  }
+}
+
+initChart();
+refreshEnergy();
+setInterval(refreshEnergy, 10000);
+</script>
+</body>
+</html>

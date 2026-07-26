@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Smart Building BMS — Autonomous Energy Optimization</title>
+  <meta name="description" content="AI-powered 5-agent autonomous building management system with real-time energy optimization, fault detection, and voice control." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════════ HEADER -->
+<header class="header">
+  <div class="header-brand">
+    <div class="brand-icon">🏢</div>
+    <div>
+      <h1 class="brand-title">AUTONOMOUS SMART BUILDING BMS</h1>
+      <p class="brand-subtitle">5-Agent AI · EnergyPlus · Real-time Optimization</p>
+    </div>
+  </div>
+  <div class="header-status">
+    <div class="status-pill" id="system-status">
+      <span class="pulse-dot"></span>
+      <span id="status-text">Initializing...</span>
+    </div>
+    <div class="header-meta">
+      <span id="cycle-counter">Cycle 0</span>
+      <span class="divider">|</span>
+      <span id="llm-provider">LLM: —</span>
+      <span class="divider">|</span>
+      <span id="sim-mode">Mode: —</span>
+    </div>
+    <div class="header-controls">
+      <button class="btn btn-start" id="btn-start" onclick="startSimulation()">▶ START</button>
+      <button class="btn btn-step" id="btn-step" onclick="stepOnce()">⏭ STEP</button>
+      <button class="btn btn-stop" id="btn-stop" onclick="stopSimulation()">⏹ STOP</button>
+    </div>
+  </div>
+</header>
+
+<!-- ═══════════════════════════════════════════════════════════ MAIN GRID -->
+<main class="dashboard-grid">
+
+  <!-- ─── PANEL 1: Dual Counterfactual ───────────────────────────────── -->
+  <section class="panel panel-counterfactual" id="panel-savings">
+    <div class="panel-header">
+      <span class="panel-icon">⚡</span>
+      <h2 class="panel-title">LIVE ENERGY COUNTERFACTUAL</h2>
+      <span class="panel-badge badge-live">LIVE</span>
+    </div>
+    <div class="dual-meters">
+      <div class="meter meter-baseline">
+        <div class="meter-label">🔴 BASELINE (ASHRAE)</div>
+        <div class="meter-value" id="baseline-kw">—</div>
+        <div class="meter-unit">kW</div>
+        <div class="meter-sub" id="baseline-kwh">0.0 kWh total</div>
+      </div>
+      <div class="meter-divider">
+        <div class="savings-callout">
+          <div class="savings-number" id="power-saved-kw">0.0</div>
+          <div class="savings-label">kW SAVED</div>
+        </div>
+      </div>
+      <div class="meter meter-ai">
+        <div class="meter-label">🟢 AI-OPTIMIZED</div>
+        <div class="meter-value" id="optimized-kw">—</div>
+        <div class="meter-unit">kW</div>
+        <div class="meter-sub" id="optimized-kwh">0.0 kWh total</div>
+      </div>
+    </div>
+    <div class="savings-strip">
+      <div class="savings-stat">
+        <div class="stat-val" id="kwh-saved">0.00</div>
+        <div class="stat-lbl">kWh Saved</div>
+      </div>
+      <div class="savings-stat">
+        <div class="stat-val green" id="cost-saved">$0.00</div>
+        <div class="stat-lbl">Cost Saved</div>
+      </div>
+      <div class="savings-stat">
+        <div class="stat-val teal" id="co2-avoided">0 g</div>
+        <div class="stat-lbl">CO₂ Avoided</div>
+      </div>
+      <div class="savings-stat">
+        <div class="stat-val yellow" id="savings-pct">0%</div>
+        <div class="stat-lbl">Reduction</div>
+      </div>
+      <div class="savings-stat">
+        <div class="stat-val purple" id="annual-projection">$0</div>
+        <div class="stat-lbl">Annual Projection</div>
+      </div>
+    </div>
+    <div class="chart-container small">
+      <canvas id="chart-energy"></canvas>
+    </div>
+  </section>
+
+  <!-- ─── PANEL 2: Thermal Floorplan ─────────────────────────────────── -->
+  <section class="panel panel-thermal" id="panel-thermal">
+    <div class="panel-header">
+      <span class="panel-icon">🌡️</span>
+      <h2 class="panel-title">THERMAL FLOORPLAN</h2>
+      <div class="panel-header-right">
+        <span id="outdoor-temp-badge" class="badge badge-outdoor">Outdoor: —°C</span>
+        <button class="btn-icon" onclick="refreshThermal()" title="Refresh heatmap">↻</button>
+      </div>
+    </div>
+    <div class="thermal-grid" id="thermal-grid">
+      <!-- Zone cells rendered by JS -->
+      <div class="zone-cell zone-top-left" id="zone-PERIMETER_ZN_1">
+        <div class="zone-name">PERIMETER N</div>
+        <div class="zone-temp">—°C</div>
+        <div class="zone-pmv">—</div>
+        <div class="zone-sp">SP: —°C</div>
+      </div>
+      <div class="zone-cell zone-top-right" id="zone-PERIMETER_ZN_2">
+        <div class="zone-name">PERIMETER E</div>
+        <div class="zone-temp">—°C</div>
+        <div class="zone-pmv">—</div>
+        <div class="zone-sp">SP: —°C</div>
+      </div>
+      <div class="zone-cell zone-core" id="zone-CORE_ZN">
+        <div class="zone-name">CORE ZONE</div>
+        <div class="zone-temp">—°C</div>
+        <div class="zone-pmv">—</div>
+        <div class="zone-sp">SP: —°C</div>
+      </div>
+      <div class="zone-cell zone-bot-left" id="zone-PERIMETER_ZN_3">
+        <div class="zone-name">PERIMETER S</div>
+        <div class="zone-temp">—°C</div>
+        <div class="zone-pmv">—</div>
+        <div class="zone-sp">SP: —°C</div>
+      </div>
+      <div class="zone-cell zone-bot-right" id="zone-PERIMETER_ZN_4">
+        <div class="zone-name">PERIMETER W</div>
+        <div class="zone-temp">—°C</div>
+        <div class="zone-pmv">—</div>
+        <div class="zone-sp">SP: —°C</div>
+      </div>
+    </div>
+    <div class="thermal-legend">
+      <span class="legend-item legend-cold">❄️ Cold</span>
+      <span class="legend-item legend-ok">✅ Comfortable</span>
+      <span class="legend-item legend-warm">⚠️ Warm</span>
+      <span class="legend-item legend-hot">🔥 Hot</span>
+    </div>
+    <div class="chart-container small">
+      <canvas id="chart-pmv"></canvas>
+    </div>
+  </section>
+
+  <!-- ─── PANEL 3: Agent Thought Stream ──────────────────────────────── -->
+  <section class="panel panel-thoughts" id="panel-thoughts">
+    <div class="panel-header">
+      <span class="panel-icon">🧠</span>
+      <h2 class="panel-title">AGENT THOUGHT STREAM</h2>
+      <div class="agent-legend">
+        <span class="agent-pill agent1">A1</span>
+        <span class="agent-pill agent2">A2</span>
+        <span class="agent-pill agent3">A3</span>
+        <span class="agent-pill agent4">A4</span>
+        <span class="agent-pill agent5">A5</span>
+      </div>
+    </div>
+    <div class="thought-stream" id="thought-stream">
+      <div class="thought-placeholder">
+        <div class="placeholder-icon">🤖</div>
+        <p>Waiting for the 5-agent reasoning loop to start...</p>
+        <p class="placeholder-sub">Press START or STEP to begin autonomous operation</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── PANEL 4: Fault Injection ───────────────────────────────────── -->
+  <section class="panel panel-fault" id="panel-fault">
+    <div class="panel-header">
+      <span class="panel-icon">⚡</span>
+      <h2 class="panel-title">FAULT INJECTION</h2>
+      <span class="panel-badge badge-danger">LIVE DEMO</span>
+    </div>
+    <div class="fault-controls">
+      <div class="fault-form">
+        <div class="form-row">
+          <label class="form-label">Fault Type</label>
+          <select class="form-select" id="fault-type">
+            <option value="chiller_failure">🧊 Chiller Failure</option>
+            <option value="stuck_valve">🔧 Stuck Valve</option>
+            <option value="duct_leak">💨 Duct Leak</option>
+            <option value="sensor_drift">📡 Sensor Drift</option>
+            <option value="fan_degradation">🌀 Fan Degradation</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="form-label">Zone</label>
+          <select class="form-select" id="fault-zone">
+            <option value="PERIMETER_ZN_1">Perimeter North</option>
+            <option value="PERIMETER_ZN_2">Perimeter East</option>
+            <option value="PERIMETER_ZN_3">Perimeter South</option>
+            <option value="PERIMETER_ZN_4">Perimeter West</option>
+            <option value="CORE_ZN">Core Zone</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="form-label">Severity: <span id="severity-display">0.80</span></label>
+          <input type="range" class="form-range" id="fault-severity" min="0.1" max="1.0" step="0.1" value="0.8"
+                 oninput="document.getElementById('severity-display').textContent = parseFloat(this.value).toFixed(2)" />
+        </div>
+        <button class="btn btn-danger btn-full" id="btn-inject-fault" onclick="injectFault()">
+          ⚡ INJECT FAULT
+        </button>
+        <button class="btn btn-secondary btn-full" onclick="clearAllFaults()">
+          🔄 Clear All Faults
+        </button>
+      </div>
+      <div class="fault-status">
+        <div class="fault-active-header">Active Faults</div>
+        <div id="active-faults-list">
+          <div class="no-faults">No active faults ✅</div>
+        </div>
+      </div>
+    </div>
+    <!-- Maintenance Tickets -->
+    <div class="tickets-section">
+      <div class="tickets-header">📋 Maintenance Tickets</div>
+      <div id="tickets-list" class="tickets-list">
+        <div class="no-tickets">No tickets generated yet</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── PANEL 5: Audit Query Console ───────────────────────────────── -->
+  <section class="panel panel-audit" id="panel-audit">
+    <div class="panel-header">
+      <span class="panel-icon">🔍</span>
+      <h2 class="panel-title">AUDIT TRAIL — ASK THE BUILDING</h2>
+    </div>
+    <div class="audit-console">
+      <div class="audit-query-row">
+        <input class="audit-input" id="audit-question"
+               placeholder="e.g. Why did you increase cooling at 2pm? | How many faults this session?"
+               onkeypress="if(event.key==='Enter') queryAudit()" />
+        <button class="btn btn-query" onclick="queryAudit()">ASK</button>
+      </div>
+      <div class="audit-quick-queries">
+        <button class="chip" onclick="quickQuery('Show recent faults')">Recent Faults</button>
+        <button class="chip" onclick="quickQuery('What are total energy savings?')">Total Savings</button>
+        <button class="chip" onclick="quickQuery('Show comfort scores')">Comfort Scores</button>
+        <button class="chip" onclick="quickQuery('Show recent decisions')">Recent Decisions</button>
+        <button class="chip" onclick="quickQuery('Which zone had worst performance?')">Worst Zone</button>
+      </div>
+      <div id="audit-results" class="audit-results">
+        <div class="audit-placeholder">Type a question to query the AI decision log...</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── PANEL 6: Voice Control ──────────────────────────────────────── -->
+  <section class="panel panel-voice" id="panel-voice">
+    <div class="panel-header">
+      <span class="panel-icon">🎤</span>
+      <h2 class="panel-title">VOICE COMMAND INTERFACE</h2>
+      <div id="voice-status-indicator" class="voice-status-dot dot-idle"></div>
+    </div>
+    <div class="voice-center">
+      <button class="mic-button" id="mic-btn" onclick="toggleVoice()">
+        <div class="mic-icon">🎤</div>
+        <div class="mic-ripple"></div>
+      </button>
+      <div class="voice-instruction">Click to speak, or type below</div>
+    </div>
+    <div class="voice-text-input">
+      <input class="voice-input" id="voice-text-input"
+             placeholder="Type a command: e.g. 'Cool down Zone 3 for a meeting'"
+             onkeypress="if(event.key==='Enter') sendTextCommand()" />
+      <button class="btn btn-voice-send" onclick="sendTextCommand()">SEND</button>
+    </div>
+    <div class="voice-transcript">
+      <div class="transcript-label">TRANSCRIBED:</div>
+      <div class="transcript-text" id="voice-transcript-text">—</div>
+    </div>
+    <div class="voice-response">
+      <div class="response-label">AI RESPONSE:</div>
+      <div class="response-text" id="voice-response-text">Waiting for command...</div>
+    </div>
+    <div class="voice-history" id="voice-history">
+      <!-- command history appended here -->
+    </div>
+    <div class="demo-commands">
+      <div class="demo-label">Demo Commands:</div>
+      <button class="chip chip-demo" onclick="sendDemoCommand('Cool down the conference room, we have a meeting')">
+        "Cool down conference room"
+      </button>
+      <button class="chip chip-demo" onclick="sendDemoCommand('Reduce energy usage, we are in peak hours')">
+        "Reduce energy — peak hours"
+      </button>
+      <button class="chip chip-demo" onclick="sendDemoCommand('What is the current comfort level?')">
+        "What is the comfort level?"
+      </button>
+    </div>
+  </section>
+
+  <!-- ─── PANEL 7: Kalman Observer ────────────────────────────────────── -->
+  <section class="panel panel-kalman" id="panel-kalman">
+    <div class="panel-header">
+      <span class="panel-icon">📐</span>
+      <h2 class="panel-title">KALMAN OBSERVER — SELF-CORRECTING AI</h2>
+    </div>
+    <div class="kalman-stats">
+      <div class="kalman-stat">
+        <div class="kstat-value" id="kalman-confidence">85%</div>
+        <div class="kstat-label">Model Confidence</div>
+      </div>
+      <div class="kalman-stat">
+        <div class="kstat-value" id="kalman-error">0.00°C</div>
+        <div class="kstat-label">Avg Prediction Error</div>
+      </div>
+      <div class="kalman-stat">
+        <div class="kstat-value" id="kalman-corrections">0</div>
+        <div class="kstat-label">Corrections Applied</div>
+      </div>
+    </div>
+    <div class="chart-container">
+      <canvas id="chart-kalman"></canvas>
+    </div>
+    <div class="kalman-log" id="kalman-log">
+      <div class="kalman-entry">🔵 Observer initialized. Awaiting first prediction cycle...</div>
+    </div>
+    <div class="confidence-bar-container">
+      <div class="conf-label">Model Confidence</div>
+      <div class="confidence-bar">
+        <div class="confidence-fill" id="confidence-fill" style="width: 85%"></div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- ═══════════════════════════════════════════════════════════ FOOTER -->
+<footer class="footer">
+  <div>AI-Powered Autonomous Smart Building BMS &mdash; Hackathon Submission</div>
+  <div>5-Agent Pipeline | EnergyPlus | Kalman Observer | ASHRAE 55 | FastMCP | Groq LLM</div>
+</footer>
+
+<!-- ═══════════════════════════════════════════════════════════ SCRIPTS -->
+<script src="/static/js/dashboard.js"></script>
+<script src="/static/js/voice.js"></script>
+<script src="/static/js/audit.js"></script>
+</body>
+</html>

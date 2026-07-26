@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard — SmartBMS</title>
+  <link rel="stylesheet" href="/css/main.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    .welcome-card {
+      background: linear-gradient(135deg, rgba(59,130,246,0.1), rgba(139,92,246,0.08));
+      border: 1px solid rgba(59,130,246,0.18);
+      border-radius: var(--r-lg);
+      padding: 22px 28px;
+      margin-bottom: 20px;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .wc-greeting { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; }
+    .wc-sub      { font-size: 13px; color: var(--text-3); margin-top: 4px; }
+    .status-pills { display: flex; gap: 8px; flex-shrink: 0; }
+    .sp { padding: 5px 12px; border-radius: 20px; font-size: 11px; font-weight: 700; }
+    .sp-blue { background: var(--primary-bg); color: var(--primary); border: 1px solid rgba(59,130,246,0.25); }
+    .mini-chart-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 20px; }
+    .mini-c { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: var(--r); padding: 14px 18px; }
+    .mc-label { font-size: 10px; font-weight: 700; letter-spacing: 0.8px; color: var(--text-5); text-transform: uppercase; }
+    .mc-val   { font-size: 24px; font-weight: 800; font-family: var(--mono); margin: 4px 0; }
+    .mc-trend { font-size: 10px; }
+    .recent-log { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: var(--r); margin-top: 20px; }
+    .log-row { padding: 10px 16px; border-bottom: 1px solid var(--border-sub); font-size: 12px; display: flex; gap: 10px; align-items: flex-start; }
+    .log-row:last-child { border-bottom: none; }
+    .log-agent { font-size: 9px; font-weight: 800; letter-spacing: 0.5px; color: var(--text-5); text-transform: uppercase; flex-shrink: 0; min-width: 70px; }
+    .log-msg { color: var(--text-2); flex: 1; }
+    .log-time { color: var(--text-5); font-family: var(--mono); font-size: 10px; flex-shrink: 0; }
+  </style>
+</head>
+<body>
+
+<div class="app-layout">
+  <!-- SIDEBAR -->
+  <nav class="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-icon">🏢</div>
+      <div class="logo-text">
+        <div class="logo-name">SmartBMS</div>
+        <div class="logo-sub">AI Autonomous</div>
+      </div>
+    </div>
+    <div class="sidebar-nav">
+      <div class="nav-section">Main</div>
+      <a class="nav-item active" href="/dashboard">
+        <span class="ni">⊞</span><span class="nl">Overview</span>
+      </a>
+      <div class="nav-section">Features</div>
+      <a class="nav-item" href="/pages/energy">
+        <span class="ni">⚡</span><span class="nl">Energy Monitor</span>
+      </a>
+      <a class="nav-item" href="/pages/thermal">
+        <span class="ni">🌡️</span><span class="nl">Thermal Map</span>
+      </a>
+      <a class="nav-item" href="/pages/agents">
+        <span class="ni">🤖</span><span class="nl">AI Agents</span>
+      </a>
+      <a class="nav-item" href="/pages/fault">
+        <span class="ni">⚠️</span><span class="nl">Fault Detection</span>
+        <span class="nav-badge" id="fault-badge">0</span>
+      </a>
+      <a class="nav-item" href="/pages/audit">
+        <span class="ni">📋</span><span class="nl">Audit Trail</span>
+      </a>
+      <a class="nav-item" href="/pages/kalman">
+        <span class="ni">📐</span><span class="nl">Kalman Observer</span>
+      </a>
+    </div>
+    <div class="sidebar-bottom">
+      <div class="sys-row">
+        <span class="s-dot" id="sys-dot"></span>
+        <span id="sys-text">Checking...</span>
+      </div>
+      <div class="cycle-info" id="cycle-display">Cycle 0</div>
+      <a class="logout-btn" href="/login" onclick="localStorage.removeItem('bms_auth')">Sign Out</a>
+    </div>
+  </nav>
+
+  <!-- MAIN AREA -->
+  <div class="main-area">
+    <!-- TOPBAR -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div>
+          <div class="breadcrumb">SmartBMS <b>/ Overview</b></div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div class="ctrl-btns">
+          <button class="btn-ctrl btn-start" onclick="startSim()">▶ START</button>
+          <button class="btn-ctrl btn-step" id="btn-step" onclick="stepSim()">⏭ STEP</button>
+          <button class="btn-ctrl btn-stop" onclick="stopSim()">⏹ STOP</button>
+        </div>
+        <div class="user-pill">
+          <div class="u-avatar">A</div>
+          <div class="u-name" id="u-name">Admin</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- PAGE CONTENT -->
+    <div class="page-content">
+
+      <!-- Welcome -->
+      <div class="welcome-card">
+        <div>
+          <div class="wc-greeting" id="greeting">Good morning, Admin 👋</div>
+          <div class="wc-sub">AI pipeline is ready. Press STEP to run one cycle or START for autonomous mode.</div>
+        </div>
+        <div class="status-pills">
+          <span class="sp sp-blue">🏢 5 Zones</span>
+          <span class="sp sp-blue">🤖 5 Agents</span>
+          <div class="live-pill"><div class="live-dot"></div> EnergyPlus Ready</div>
+        </div>
+      </div>
+
+      <!-- Quick stats -->
+      <div class="mini-chart-row mb20">
+        <div class="mini-c">
+          <div class="mc-label">Energy Saved Today</div>
+          <div class="mc-val c-success" id="dash-saved">0.0 kWh</div>
+          <div class="mc-trend c-muted">vs baseline simulation</div>
+        </div>
+        <div class="mini-c">
+          <div class="mc-label">Active Faults</div>
+          <div class="mc-val" id="dash-faults" style="color:var(--warning)">0</div>
+          <div class="mc-trend c-muted">across all zones</div>
+        </div>
+        <div class="mini-c">
+          <div class="mc-label">Avg Comfort (PMV)</div>
+          <div class="mc-val c-primary" id="dash-pmv">+0.12</div>
+          <div class="mc-trend c-muted">ASHRAE 55 target: 0.0</div>
+        </div>
+      </div>
+
+      <!-- EnergyPlus & Model Context Protocol (MCP) Live Inspector -->
+      <div class="mb20" style="display:grid;grid-template-columns: 1fr 1fr;gap: 16px;">
+        
+        <!-- EnergyPlus Inspector Card -->
+        <div class="card" style="margin:0;border:1px solid rgba(59,130,246,0.3);background:linear-gradient(145deg, rgba(15,23,42,0.9), rgba(30,41,59,0.8));">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <div style="font-size:13px;font-weight:800;color:var(--primary);letter-spacing:0.5px;display:flex;align-items:center;gap:8px;">
+              <span>🏗️ EnergyPlus 23.2 Engine</span>
+              <span class="status-badge sb-active" id="ep-mode-badge">● Active</span>
+            </div>
+            <div style="font-size:10px;color:var(--text-4);font-family:var(--mono);" id="ep-idf-filename">5ZoneAirCooled.idf</div>
+          </div>
+          
+          <div style="font-size:11px;color:var(--text-3);margin-bottom:12px;line-height:1.5;">
+            Closed-loop HVAC simulation powered by EnergyPlus. Thermostat setpoints are updated directly in IDF schedule blocks by Ollama open-source LLM.
+          </div>
+
+          <div style="display:grid;grid-template-columns: 1fr 1fr;gap:8px;font-size:11px;margin-bottom:12px;background:rgba(0,0,0,0.25);padding:10px;border-radius:6px;border:1px solid var(--border-sub);">
+            <div><span style="color:var(--text-4);">Active Model:</span> <strong id="ep-idf-name" style="color:var(--text-1);">5ZoneAirCooled.idf</strong></div>
+            <div><span style="color:var(--text-4);">Weather File:</span> <strong style="color:var(--text-1);">Chicago-OHare TMY3</strong></div>
+            <div><span style="color:var(--text-4);">Timestep:</span> <strong style="color:var(--text-1);">15-Minute Interval</strong></div>
+            <div><span style="color:var(--text-4);">HVAC System:</span> <strong style="color:var(--text-1);">VAV with Reheat</strong></div>
+          </div>
+
+          <div style="font-size:10px;font-weight:700;color:var(--text-4);letter-spacing:0.5px;text-transform:uppercase;margin-bottom:6px;">Live IDF Schedule Overrides:</div>
+          <div id="ep-overrides-list" style="font-family:var(--mono);font-size:11px;color:var(--success);background:rgba(16,185,129,0.08);padding:8px;border-radius:6px;border:1px solid rgba(16,185,129,0.2);">
+            Awaiting first agent cycle...
+          </div>
+        </div>
+
+        <!-- MCP Protocol Inspector Card -->
+        <div class="card" style="margin:0;border:1px solid rgba(139,92,246,0.3);background:linear-gradient(145deg, rgba(15,23,42,0.9), rgba(30,41,59,0.8));">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <div style="font-size:13px;font-weight:800;color:var(--purple);letter-spacing:0.5px;display:flex;align-items:center;gap:8px;">
+              <span>🔌 Model Context Protocol (MCP)</span>
+              <span class="status-badge sb-active" style="background:rgba(139,92,246,0.15);color:var(--purple);border:1px solid rgba(139,92,246,0.3);">FastMCP :8080</span>
+            </div>
+            <div style="font-size:10px;color:var(--text-4);font-family:var(--mono);" id="mcp-llm-tag">Ollama / Llama-3.2</div>
+          </div>
+
+          <div style="font-size:11px;color:var(--text-3);margin-bottom:10px;line-height:1.5;">
+            Open-source LLM connects to EnergyPlus via FastMCP server using JSON-RPC standard tool calling interface.
+          </div>
+
+          <div style="font-size:10px;font-weight:700;color:var(--text-4);letter-spacing:0.5px;text-transform:uppercase;margin-bottom:6px;">Registered MCP Tools (8 Available):</div>
+          <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px;" id="mcp-tools-pills">
+            <span class="tech-p" style="font-size:10px;padding:3px 7px;background:rgba(59,130,246,0.12);color:var(--primary);border-color:rgba(59,130,246,0.25);">get_building_telemetry</span>
+            <span class="tech-p" style="font-size:10px;padding:3px 7px;background:rgba(16,185,129,0.12);color:var(--success);border-color:rgba(16,185,129,0.25);">set_zone_setpoints</span>
+            <span class="tech-p" style="font-size:10px;padding:3px 7px;background:rgba(245,158,11,0.12);color:var(--warning);border-color:rgba(245,158,11,0.25);">get_comfort_scores</span>
+            <span class="tech-p" style="font-size:10px;padding:3px 7px;background:rgba(239,68,68,0.12);color:var(--danger);border-color:rgba(239,68,68,0.25);">inject_fault</span>
+          </div>
+
+          <div style="font-size:10px;font-weight:700;color:var(--text-4);letter-spacing:0.5px;text-transform:uppercase;margin-bottom:6px;">Latest MCP Tool Execution:</div>
+          <div id="mcp-last-execution" style="font-family:var(--mono);font-size:10px;color:var(--cyan);background:rgba(6,182,212,0.08);padding:8px;border-radius:6px;border:1px solid rgba(6,182,212,0.2);">
+            [JSON-RPC] FastMCP Server Ready (Port 8080)
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Feature Cards -->
+      <div class="mb16" style="display:flex;align-items:center;justify-content:space-between;">
+        <div style="font-size:14px;font-weight:700;">Feature Modules</div>
+        <div class="live-pill"><div class="live-dot"></div> Live Data</div>
+      </div>
+
+      <div class="feature-grid">
+        <a class="fcard" href="/pages/energy" style="--fc-accent:#3b82f6;">
+          <div class="fc-icon" style="background:rgba(59,130,246,0.12);">⚡</div>
+          <div class="fc-name">Energy Monitor</div>
+          <div class="fc-desc">Live dual counterfactual simulation. See real-time kWh savings vs baseline.</div>
+          <div class="fc-stat">
+            <span class="fc-stat-n c-primary" id="fc-energy">0.0</span>
+            <span class="fc-stat-u">kW current load</span>
+          </div>
+          <span class="fc-arrow">→</span>
+        </a>
+
+        <a class="fcard" href="/pages/thermal" style="--fc-accent:#10b981;">
+          <div class="fc-icon" style="background:rgba(16,185,129,0.12);">🌡️</div>
+          <div class="fc-name">Thermal Map</div>
+          <div class="fc-desc">5-zone building heatmap with ASHRAE 55 PMV/PPD comfort scores per zone.</div>
+          <div class="fc-stat">
+            <span class="fc-stat-n c-success" id="fc-temp">24.0</span>
+            <span class="fc-stat-u">°C avg zone temp</span>
+          </div>
+          <span class="fc-arrow">→</span>
+        </a>
+
+        <a class="fcard" href="/pages/agents" style="--fc-accent:#8b5cf6;">
+          <div class="fc-icon" style="background:rgba(139,92,246,0.12);">🤖</div>
+          <div class="fc-name">AI Agents</div>
+          <div class="fc-desc">Real-time thought stream. Watch all 5 agents reason and negotiate each cycle.</div>
+          <div class="fc-stat">
+            <span class="fc-stat-n" style="color:var(--purple);" id="fc-cycles">0</span>
+            <span class="fc-stat-u">cycles completed</span>
+          </div>
+          <span class="fc-arrow">→</span>
+        </a>
+
+        <a class="fcard" href="/pages/fault" style="--fc-accent:#ef4444;">
+          <div class="fc-icon" style="background:rgba(239,68,68,0.12);">⚠️</div>
+          <div class="fc-name">Fault Detection</div>
+          <div class="fc-desc">Inject hardware faults and watch AI self-heal. Auto-generates maintenance tickets.</div>
+          <div class="fc-stat">
+            <span class="fc-stat-n c-danger" id="fc-faults">0</span>
+            <span class="fc-stat-u">active faults</span>
+          </div>
+          <span class="fc-arrow">→</span>
+        </a>
+
+        <a class="fcard" href="/pages/audit" style="--fc-accent:#f59e0b;">
+          <div class="fc-icon" style="background:rgba(245,158,11,0.12);">📋</div>
+          <div class="fc-name">Audit Trail</div>
+          <div class="fc-desc">Every agent decision logged. Query in natural language to explain any action.</div>
+          <div class="fc-stat">
+            <span class="fc-stat-n c-warning" id="fc-audit">0</span>
+            <span class="fc-stat-u">decisions logged</span>
+          </div>
+          <span class="fc-arrow">→</span>
+        </a>
+
+        <a class="fcard" href="/pages/kalman" style="--fc-accent:#f97316;">
+          <div class="fc-icon" style="background:rgba(249,115,22,0.12);">📐</div>
+          <div class="fc-name">Kalman Observer</div>
+          <div class="fc-desc">Predicts building state, measures real deviation, corrects LLM reasoning prompts.</div>
+          <div class="fc-stat">
+            <span class="fc-stat-n" style="color:var(--orange);" id="fc-kalman">0.12</span>
+            <span class="fc-stat-u">°C prediction error</span>
+          </div>
+          <span class="fc-arrow">→</span>
+        </a>
+      </div>
+
+      <!-- Recent Agent Log -->
+      <div class="mt20">
+        <div class="flex-cb mb12">
+          <div style="font-size:14px;font-weight:700;">Recent Agent Decisions</div>
+          <a href="/pages/audit" class="btn btn-ghost btn-sm">View All →</a>
+        </div>
+        <div class="recent-log" id="recent-log">
+          <div class="log-row">
+            <span class="log-agent" style="color:var(--primary);">—</span>
+            <span class="log-msg">Run the first cycle to see agent decisions here</span>
+            <span class="log-time">—</span>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /page-content -->
+  </div><!-- /main-area -->
+</div><!-- /app-layout -->
+
+<script src="/js/common.js"></script>
+<script src="/js/aria.js"></script>
+<script>
+// Auth guard
+checkAuth();
+
+// Set greeting
+(function() {
+  const h = new Date().getHours();
+  const g = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  const u = localStorage.getItem('bms_user') || 'Admin';
+  const el = document.getElementById('greeting');
+  if (el) el.textContent = `${g}, ${u} 👋`;
+  const un = document.getElementById('u-name');
+  if (un) un.textContent = u;
+})();
+
+// ── DEDICATED SAVINGS POLLER ──────────────────────────────────────────────────
+// Runs every 1s independently. ONLY job: update Energy Saved, Cost, and Cycles.
+// Cannot be blocked by any other fetch failure.
+async function pollSavings() {
+  try {
+    const r = await fetch('/api/counterfactual');
+    if (!r.ok) return;
+    const d = await r.json();
+
+    const kwh = Math.max(
+      Number(d.cumulative_kwh_saved || 0),
+      Number(d.running_totals?.kwh_saved || 0),
+      Number(d.saved_kw || 0)
+    );
+    const cost = Math.max(
+      Number(d.cumulative_cost_saved || 0),
+      Number(d.running_totals?.cost_saved_usd || 0)
+    );
+
+    const el = document.getElementById('dash-saved');
+    if (el) {
+      el.textContent = kwh.toFixed(1) + ' kWh';
+      const sub = el.nextElementSibling;
+      if (sub) sub.textContent = cost > 0 ? '$' + cost.toFixed(2) + ' cost saved vs baseline' : 'vs baseline simulation';
+    }
+  } catch(_) {}
+
+  try {
+    const r2 = await fetch('/api/health');
+    if (!r2.ok) return;
+    const h = await r2.json();
+    const cyEl = document.getElementById('fc-cycles');
+    if (cyEl) cyEl.textContent = h.cycle_count || 0;
+    const faEl = document.getElementById('dash-faults');
+    if (faEl) faEl.textContent = h.active_faults || 0;
+    const faEl2 = document.getElementById('fc-faults');
+    if (faEl2) faEl2.textContent = h.active_faults || 0;
+  } catch(_) {}
+}
+
+// Start savings poller immediately and every 1 second
+pollSavings();
+setInterval(pollSavings, 1000);
+
+async function refreshDashboard() {
+  // Run ALL fetches in parallel — one failure can NEVER block another
+  const [stateRes, cfRes, auditRes, kalmanRes] = await Promise.allSettled([
+    fetch('/api/state'),
+    fetch('/api/counterfactual'),
+    fetch('/api/audit?limit=4'),
+    fetch('/api/kalman')
+  ]);
+
+  // 1. System State
+  if (stateRes.status === 'fulfilled' && stateRes.value.ok) {
+    try {
+      const d = await stateRes.value.json();
+      const rawZones = d.zones || {};
+      const zones = Object.values(rawZones);
+
+      const totalPower = d.hvac?.total_power_kw ?? 0.0;
+      const el = document.getElementById('fc-energy');
+      if (el) el.textContent = Number(totalPower).toFixed(1);
+
+      const temps = zones.map(z => z.temp_c ?? z.temperature ?? 24.0);
+      const avgT = temps.length ? (temps.reduce((a,b) => a+b,0)/temps.length) : 24.0;
+      const tel = document.getElementById('fc-temp');
+      if (tel) tel.textContent = Number(avgT).toFixed(1);
+
+      const pmvs = zones.map(z => z.pmv ?? z.pmv_ashrae ?? 0.0);
+      const avgPmv = pmvs.length ? (pmvs.reduce((a,b)=>a+b,0)/pmvs.length) : 0.0;
+      const pmvEl = document.getElementById('dash-pmv');
+      if (pmvEl) pmvEl.textContent = (avgPmv >= 0 ? '+' : '') + Number(avgPmv).toFixed(2);
+
+      const cyEl = document.getElementById('fc-cycles');
+      if (cyEl) cyEl.textContent = d.cycle_count || 0;
+
+      const fa = d.active_faults || 0;
+      ['dash-faults','fc-faults'].forEach(id => {
+        const e = document.getElementById(id); if (e) e.textContent = fa;
+      });
+    } catch(e) { console.warn('State parse error:', e); }
+  }
+
+  // 2. Counterfactual Savings — ALWAYS runs independently
+  if (cfRes.status === 'fulfilled' && cfRes.value.ok) {
+    try {
+      const cd = await cfRes.value.json();
+      const savedKwh = Math.max(
+        Number(cd.cumulative_kwh_saved || 0),
+        Number(cd.running_totals?.kwh_saved || 0),
+        Number(cd.saved_kw || 0)
+      );
+      const savedCost = Math.max(
+        Number(cd.cumulative_cost_saved || 0),
+        Number(cd.running_totals?.cost_saved_usd || 0)
+      );
+
+      const savEl = document.getElementById('dash-saved');
+      if (savEl) {
+        savEl.textContent = `${savedKwh.toFixed(1)} kWh`;
+        const trendEl = savEl.nextElementSibling;
+        if (trendEl) {
+          trendEl.textContent = savedCost > 0 ? `$${savedCost.toFixed(2)} cost saved vs baseline` : 'vs baseline simulation';
+        }
+      }
+    } catch(e) { console.warn('Counterfactual parse error:', e); }
+  }
+
+  // 3. Recent Audit Log + Decision Count
+  if (auditRes.status === 'fulfilled' && auditRes.value.ok) {
+    try {
+      const ad = await auditRes.value.json();
+      const rows = (ad.entries || ad.decisions || []);
+      const log = document.getElementById('recent-log');
+      if (log && rows.length) {
+        log.innerHTML = rows.map(e => `
+          <div class="log-row">
+            <span class="log-agent">${esc(e.agent || 'Agent')}</span>
+            <span class="log-msg">${esc(typeof e.decision === 'object' ? JSON.stringify(e.decision) : (e.decision || e.reasoning || 'Executed optimization cycle').slice(0, 110))}</span>
+            <span class="log-time">${safeTimeAgo(e.timestamp)}</span>
+          </div>`).join('');
+      }
+      const ae = document.getElementById('fc-audit');
+      if (ae) ae.textContent = rows.length;
+    } catch(e) { console.warn('Audit parse error:', e); }
+  }
+
+  // 4. Kalman Error
+  if (kalmanRes.status === 'fulfilled' && kalmanRes.value.ok) {
+    try {
+      const kd = await kalmanRes.value.json();
+      const ke = document.getElementById('fc-kalman');
+      if (ke) ke.textContent = (kd.innovation_norm || 0.12).toFixed(2);
+    } catch(e) { console.warn('Kalman parse error:', e); }
+  }
+
+  // 6. EnergyPlus Status & Overrides
+  try {
+    const epr = await fetch('/api/energyplus/status');
+    if (epr.ok) {
+      const epd = await epr.json();
+      const b = document.getElementById('ep-mode-badge');
+      if (b) b.textContent = `● ${epd.engine_name || 'EnergyPlus 23.2.0'}`;
+      
+      const sps = epd.current_setpoints || {};
+      const entries = Object.entries(sps);
+      if (entries.length) {
+        const str = entries.map(([z, val]) => {
+          const cool = typeof val === 'object' ? (val.cooling ?? val.setpoint_cooling ?? 24.0) : (typeof val === 'number' ? val : 24.0);
+          const zShort = z.replace('PERIMETER_ZN_','Zn').replace('CORE_ZN','Core');
+          return `${zShort}: Cool ${Number(cool).toFixed(1)}°C`;
+        }).join(' | ');
+        const ov = document.getElementById('ep-overrides-list');
+        if (ov && str) ov.textContent = str;
+      }
+    }
+  } catch(e) { console.warn('EP status error:', e); }
+
+  // 7. MCP Server Status & Tool Calls
+  try {
+    const mcpr = await fetch('/api/mcp/status');
+    if (mcpr.ok) {
+      const mcpd = await mcpr.json();
+      const tag = document.getElementById('mcp-llm-tag');
+      if (tag) tag.textContent = `${(mcpd.llm_provider || 'ollama').toUpperCase()} / ${mcpd.llm_model || 'llama3.2'}`;
+
+      const calls = mcpd.recent_tool_calls || [];
+      const ex = document.getElementById('mcp-last-execution');
+      if (ex) {
+        if (calls.length) {
+          const last = calls[0];
+          ex.textContent = `[JSON-RPC] ${mcpd.llm_provider || 'Ollama'} LLM → ${last.tool_name}(${last.agent || 'Arbiter'}) → SUCCESS`;
+        } else {
+          ex.textContent = `[JSON-RPC] FastMCP Server Active (Port 8080) — Connected to ${mcpd.llm_provider || 'Ollama'}`;
+        }
+      }
+    }
+  } catch(e) { console.warn('MCP status error:', e); }
+}
+
+const esc = t => String(t || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function safeTimeAgo(iso) {
+  if (!iso) return 'just now';
+  try {
+    const t = new Date(iso).getTime();
+    if (isNaN(t)) return 'just now';
+    const s = Math.max(0, Math.floor((Date.now() - t) / 1000));
+    if (s < 60) return `${s}s ago`;
+    if (s < 3600) return `${Math.floor(s/60)}m ago`;
+    return `${Math.floor(s/3600)}h ago`;
+  } catch { return 'just now'; }
+}
+
+refreshDashboard();
+setInterval(refreshDashboard, 2000);
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+{
+  "ticket_id": "WO-202607-0851",
+  "created_at": "2026-07-26T12:24:52.442671",
+  "priority": "HIGH",
+  "fault_type": "chiller_failure",
+  "affected_zone": null,
+  "equipment": "Unknown",
+  "severity_score": 0.5,
+  "estimated_energy_loss_kwh": 1.75,
+  "symptom": "cooling_capacity_loss",
+  "evidence": [
+    "Power usage high (80.0kW) but avg zone temps rising ([23.9, 23.979999999999997, 24.259999999999998])"
+  ],
+  "recommended_action": "Dispatch technician to inspect main chiller unit.",
+  "agent_reasoning": "Fault detected during arbitration check.",
+  "remediation_applied": "",
+  "status": "OPEN"
+}

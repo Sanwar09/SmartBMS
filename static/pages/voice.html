@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voice Control — SmartBMS</title>
+  <meta name="description" content="Voice and text command interface for SmartBMS AI building management system." />
+  <link rel="stylesheet" href="/css/main.css" />
+  <style>
+    .page-sub { font-size:.8rem; color:var(--text-4); margin-top:.2rem; }
+    .section-title { font-size:.75rem; font-weight:700; text-transform:uppercase; letter-spacing:.1em; color:var(--text-4); margin-bottom:1rem; }
+
+    /* Mic area */
+    .voice-center { text-align:center; padding:2rem 1rem; }
+    .mic-ring {
+      display:inline-flex; align-items:center; justify-content:center;
+      width:100px; height:100px; border-radius:50%;
+      background:linear-gradient(135deg,var(--primary),var(--purple));
+      cursor:pointer; position:relative;
+      transition:transform .2s, box-shadow .2s;
+      box-shadow: 0 0 0 0 rgba(59,130,246,0);
+      border:none; outline:none;
+    }
+    .mic-ring:hover { transform:scale(1.06); box-shadow:0 0 40px rgba(59,130,246,.4); }
+    .mic-ring.listening {
+      animation:micPulse 1.2s ease infinite;
+      box-shadow: 0 0 0 12px rgba(59,130,246,.2), 0 0 60px rgba(59,130,246,.35);
+    }
+    .mic-ring.processing {
+      background:linear-gradient(135deg,var(--warning),var(--orange));
+      animation:micSpin .8s linear infinite;
+    }
+    @keyframes micPulse { 0%,100%{box-shadow:0 0 0 0 rgba(59,130,246,.5),0 0 30px rgba(59,130,246,.2);} 50%{box-shadow:0 0 0 20px rgba(59,130,246,0),0 0 60px rgba(59,130,246,.4);} }
+    @keyframes micSpin { from{filter:hue-rotate(0deg);} to{filter:hue-rotate(360deg);} }
+    .mic-icon { font-size:2.2rem; pointer-events:none; }
+    .mic-label { font-size:.9rem; font-weight:700; color:var(--text-2); margin-top:1.25rem; }
+    .mic-status {
+      display:inline-block; margin-top:.5rem; padding:.3rem .9rem;
+      border-radius:20px; font-size:.75rem; font-weight:600;
+      background:rgba(255,255,255,.07); color:var(--text-4);
+      transition:all .3s;
+    }
+    .mic-status.listening { background:rgba(59,130,246,.2); color:var(--primary); }
+    .mic-status.processing { background:rgba(245,158,11,.2); color:var(--warning); }
+    .mic-status.success { background:rgba(16,185,129,.2); color:var(--success); }
+    .mic-status.error { background:rgba(239,68,68,.2); color:var(--danger); }
+
+    /* Response bubble */
+    .response-bubble {
+      max-width:520px; margin:1.25rem auto 0;
+      background:linear-gradient(135deg,rgba(59,130,246,.1),rgba(139,92,246,.06));
+      border:1px solid rgba(59,130,246,.2); border-radius:14px;
+      padding:1rem 1.25rem; display:none; animation:fadeIn .35s ease;
+    }
+    .response-bubble.visible { display:block; }
+    @keyframes fadeIn { from{opacity:0;transform:translateY(8px);} to{opacity:1;transform:translateY(0);} }
+    .rb-label { font-size:.65rem; text-transform:uppercase; letter-spacing:.1em; color:var(--primary); font-weight:700; margin-bottom:.4rem; }
+    .rb-text { font-size:.88rem; color:var(--text-2); line-height:1.55; }
+
+    /* Text fallback */
+    .text-fallback { display:flex; gap:.65rem; margin-top:1rem; }
+    .text-input {
+      flex:1; background:var(--bg-surface); border:1px solid var(--border); color:var(--text-1);
+      border-radius:10px; padding:.6rem 1rem; font-size:.85rem; outline:none;
+      transition:border-color .2s, box-shadow .2s;
+    }
+    .text-input:focus { border-color:var(--primary); box-shadow:0 0 0 3px rgba(59,130,246,.15); }
+    .text-input::placeholder { color:var(--text-5); }
+    .send-btn {
+      padding:.6rem 1.25rem; background:var(--primary); color:#fff; border:none;
+      border-radius:10px; font-size:.82rem; font-weight:700; cursor:pointer;
+      transition:background .2s;
+    }
+    .send-btn:hover { background:#2563eb; }
+
+    /* Command suggestions */
+    .suggestions-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:.75rem; }
+    .suggestion-card {
+      background:var(--bg-card); border:1px solid var(--border); border-radius:10px;
+      padding:.85rem 1rem; cursor:pointer; transition:all .2s;
+    }
+    .suggestion-card:hover {
+      border-color:var(--primary); background:rgba(59,130,246,.07);
+      transform:translateY(-2px); box-shadow:0 6px 20px rgba(0,0,0,.25);
+    }
+    .sg-icon { font-size:1.3rem; margin-bottom:.4rem; }
+    .sg-text { font-size:.78rem; font-weight:600; color:var(--text-2); }
+    .sg-sub { font-size:.68rem; color:var(--text-5); margin-top:.15rem; }
+
+    /* Recent commands */
+    .cmd-list { display:flex; flex-direction:column; gap:.6rem; }
+    .cmd-item {
+      background:var(--bg-surface); border-radius:9px; padding:.75rem 1rem;
+      border:1px solid var(--border); display:flex; align-items:flex-start; gap:.75rem;
+    }
+    .cmd-bubble { font-size:.78rem; color:var(--text-2); flex:1; }
+    .cmd-ts { font-size:.65rem; color:var(--text-5); white-space:nowrap; }
+    .cmd-resp { font-size:.73rem; color:var(--text-4); margin-top:.3rem; line-height:1.4; }
+    .cmd-tag { font-size:.62rem; font-weight:700; padding:.12rem .4rem; border-radius:4px; background:rgba(59,130,246,.15); color:var(--primary); }
+
+    /* Layout */
+    .voice-layout { display:grid; grid-template-columns:1fr 320px; gap:1.5rem; }
+  </style>
+</head>
+<body>
+<div class="app-layout">
+
+  <!-- SIDEBAR -->
+  <nav class="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-icon">🏢</div>
+      <div class="logo-text">
+        <div class="logo-name">SmartBMS</div>
+        <div class="logo-sub">AI Autonomous</div>
+      </div>
+    </div>
+    <div class="sidebar-nav">
+      <div class="nav-section">Main</div>
+      <a class="nav-item" href="/dashboard"><span class="ni">⊞</span><span class="nl">Overview</span></a>
+      <div class="nav-section">Features</div>
+      <a class="nav-item" href="/pages/energy"><span class="ni">⚡</span><span class="nl">Energy Monitor</span></a>
+      <a class="nav-item" href="/pages/thermal"><span class="ni">🌡️</span><span class="nl">Thermal Map</span></a>
+      <a class="nav-item" href="/pages/agents"><span class="ni">🤖</span><span class="nl">AI Agents</span></a>
+      <a class="nav-item" href="/pages/fault"><span class="ni">⚠️</span><span class="nl">Fault Detection</span><span class="nav-badge" id="fault-badge">0</span></a>
+      <a class="nav-item" href="/pages/audit"><span class="ni">📋</span><span class="nl">Audit Trail</span></a>
+      <a class="nav-item active" href="/pages/voice"><span class="ni">🎤</span><span class="nl">Voice Control</span></a>
+      <a class="nav-item" href="/pages/kalman"><span class="ni">📐</span><span class="nl">Kalman Observer</span></a>
+    </div>
+    <div class="sidebar-bottom">
+      <div class="sys-row"><span class="s-dot" id="sys-dot"></span><span id="sys-text">Checking...</span></div>
+      <div class="cycle-info" id="cycle-display">Cycle 0</div>
+      <a class="logout-btn" href="/login" onclick="localStorage.removeItem('bms_auth')">Sign Out</a>
+    </div>
+  </nav>
+
+  <!-- MAIN AREA -->
+  <div class="main-area">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div>
+          <div class="breadcrumb">SmartBMS <b>/ Voice Control</b></div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div class="ctrl-btns">
+          <button class="btn-ctrl btn-start" onclick="startSim()">▶ START</button>
+          <button class="btn-ctrl btn-step" id="btn-step" onclick="stepSim()">⏭ STEP</button>
+          <button class="btn-ctrl btn-stop" onclick="stopSim()">⏹ STOP</button>
+        </div>
+        <div class="user-pill"><div class="u-avatar">A</div><div class="u-name">Admin</div></div>
+      </div>
+    </header>
+
+    <div class="page-content">
+
+      <!-- PAGE HEADER -->
+      <div style="margin-bottom:1.5rem;">
+        <h1 style="font-size:1.4rem;font-weight:800;color:var(--text-1);margin:0;">🎤 Voice Control</h1>
+        <div class="page-sub">Speak or type commands to control the building management system</div>
+      </div>
+
+      <div class="voice-layout">
+
+        <!-- LEFT: Main voice UI -->
+        <div style="display:flex;flex-direction:column;gap:1.5rem;">
+
+          <!-- Mic + Response -->
+          <div class="card" style="text-align:center;">
+            <div class="voice-center">
+              <button class="mic-ring" id="mic-btn" onclick="toggleListen()" title="Click to speak">
+                <span class="mic-icon">🎤</span>
+              </button>
+              <div class="mic-label">Click to speak a command</div>
+              <div class="mic-status" id="mic-status">Ready</div>
+            </div>
+            <div class="response-bubble" id="response-bubble">
+              <div class="rb-label">🤖 Response</div>
+              <div class="rb-text" id="response-text"></div>
+            </div>
+            <!-- Text fallback -->
+            <div style="margin-top:1.25rem;padding-top:1.25rem;border-top:1px solid var(--border);">
+              <div style="font-size:.72rem;color:var(--text-5);margin-bottom:.6rem;">Or type a command</div>
+              <div class="text-fallback">
+                <input class="text-input" id="text-cmd" type="text" placeholder="e.g. Start simulation, inject a chiller fault..."
+                  onkeydown="if(event.key==='Enter')sendText()" />
+                <button class="send-btn" onclick="sendText()">Send →</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Suggestions -->
+          <div class="card">
+            <div class="section-title">Command Suggestions</div>
+            <div class="suggestions-grid">
+              <div class="suggestion-card" onclick="sendCommand('Start simulation')">
+                <div class="sg-icon">▶️</div>
+                <div class="sg-text">Start simulation</div>
+                <div class="sg-sub">Begin autonomous cycle</div>
+              </div>
+              <div class="suggestion-card" onclick="sendCommand('Stop simulation')">
+                <div class="sg-icon">⏹️</div>
+                <div class="sg-text">Stop simulation</div>
+                <div class="sg-sub">Halt all agents</div>
+              </div>
+              <div class="suggestion-card" onclick="sendCommand('Run one step')">
+                <div class="sg-icon">⏭️</div>
+                <div class="sg-text">Run one step</div>
+                <div class="sg-sub">Single cycle advance</div>
+              </div>
+              <div class="suggestion-card" onclick="sendCommand('Show energy savings')">
+                <div class="sg-icon">⚡</div>
+                <div class="sg-text">Show energy savings</div>
+                <div class="sg-sub">Get current savings</div>
+              </div>
+              <div class="suggestion-card" onclick="sendCommand('What is the current temperature?')">
+                <div class="sg-icon">🌡️</div>
+                <div class="sg-text">Current temperature</div>
+                <div class="sg-sub">Check all zones</div>
+              </div>
+              <div class="suggestion-card" onclick="sendCommand('Inject a chiller fault')">
+                <div class="sg-icon">⚠️</div>
+                <div class="sg-text">Inject chiller fault</div>
+                <div class="sg-sub">Test fault recovery</div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- RIGHT: Recent commands -->
+        <div class="card" style="align-self:start;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
+            <div class="section-title" style="margin:0;">Recent Commands</div>
+            <button onclick="clearHistory()" style="font-size:.65rem;background:none;border:none;color:var(--text-5);cursor:pointer;padding:.2rem .4rem;">Clear</button>
+          </div>
+          <div class="cmd-list" id="cmd-list">
+            <div class="empty">No commands yet — try speaking or clicking a suggestion.</div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/js/common.js"></script>
+<script src="/js/aria.js"></script>
+<script>
+checkAuth();
+
+let recognition = null;
+let isListening = false;
+let commandHistory = JSON.parse(localStorage.getItem('bms_voice_history') || '[]');
+
+function ts() {
+  return new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}
+
+function setStatus(text, cls) {
+  const el = document.getElementById('mic-status');
+  el.textContent = text;
+  el.className = 'mic-status ' + (cls || '');
+}
+
+function setMicState(state) {
+  const btn = document.getElementById('mic-btn');
+  btn.className = 'mic-ring' + (state ? ' ' + state : '');
+}
+
+async function sendCommand(cmd) {
+  document.getElementById('text-cmd').value = cmd;
+  setStatus('Processing...', 'processing');
+  setMicState('processing');
+
+  try {
+    const r = await fetch('/api/voice/command', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({command: cmd})
+    });
+    const d = await r.json();
+    const response = d.response || 'Command acknowledged.';
+
+    showResponse(response);
+    setStatus('Done ✓', 'success');
+    setMicState('');
+
+    // Save to history
+    commandHistory.unshift({cmd, response, ts: ts()});
+    if (commandHistory.length > 10) commandHistory.pop();
+    localStorage.setItem('bms_voice_history', JSON.stringify(commandHistory));
+    renderHistory();
+
+    // TTS
+    if ('speechSynthesis' in window) {
+      const utt = new SpeechSynthesisUtterance(response);
+      utt.rate = 0.95; utt.pitch = 1.05;
+      window.speechSynthesis.speak(utt);
+    }
+
+  } catch {
+    showResponse('⚠️ Could not reach command endpoint.');
+    setStatus('Error', 'error');
+    setMicState('');
+  }
+
+  setTimeout(() => { setStatus('Ready', ''); }, 3500);
+}
+
+function showResponse(text) {
+  const el = document.getElementById('response-text');
+  const box = document.getElementById('response-bubble');
+  el.textContent = text;
+  box.classList.remove('visible');
+  void box.offsetWidth; // reflow for animation
+  box.classList.add('visible');
+}
+
+function sendText() {
+  const input = document.getElementById('text-cmd');
+  const cmd = input.value.trim();
+  if (!cmd) return;
+  sendCommand(cmd);
+  input.value = '';
+}
+
+function toggleListen() {
+  if (!('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)) {
+    setStatus('Speech API not supported. Use text input.', 'error');
+    setTimeout(() => setStatus('Ready', ''), 3000);
+    return;
+  }
+
+  if (isListening) {
+    recognition && recognition.stop();
+    isListening = false;
+    setStatus('Ready', '');
+    setMicState('');
+    return;
+  }
+
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  recognition = new SR();
+  recognition.lang = 'en-US';
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+
+  recognition.onstart = () => {
+    isListening = true;
+    setStatus('Listening...', 'listening');
+    setMicState('listening');
+  };
+
+  recognition.onresult = (e) => {
+    const transcript = e.results[0][0].transcript;
+    document.getElementById('text-cmd').value = transcript;
+    sendCommand(transcript);
+    isListening = false;
+  };
+
+  recognition.onerror = (e) => {
+    setStatus('Error: ' + e.error, 'error');
+    setMicState('');
+    isListening = false;
+    setTimeout(() => setStatus('Ready', ''), 3000);
+  };
+
+  recognition.onend = () => {
+    if (isListening) { isListening = false; setMicState(''); setStatus('Ready', ''); }
+  };
+
+  recognition.start();
+}
+
+function renderHistory() {
+  const el = document.getElementById('cmd-list');
+  if (!commandHistory.length) {
+    el.innerHTML = '<div class="empty">No commands yet.</div>';
+    return;
+  }
+  el.innerHTML = commandHistory.slice(0, 5).map(h => `
+    <div class="cmd-item">
+      <div style="flex:1;">
+        <div class="cmd-bubble">
+          <span class="cmd-tag">CMD</span>
+          <span style="margin-left:.4rem;font-weight:600;">${h.cmd}</span>
+        </div>
+        <div class="cmd-resp">${h.response}</div>
+      </div>
+      <div class="cmd-ts">${h.ts}</div>
+    </div>`).join('');
+}
+
+function clearHistory() {
+  commandHistory = [];
+  localStorage.removeItem('bms_voice_history');
+  renderHistory();
+}
+
+renderHistory();
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+{
+  "ticket_id": "WO-202607-0875",
+  "created_at": "2026-07-26T04:24:24.187529",
+  "priority": "MEDIUM",
+  "fault_type": "duct_leak",
+  "affected_zone": null,
+  "equipment": "Unknown",
+  "severity_score": 0.5,
+  "estimated_energy_loss_kwh": 1.75,
+  "symptom": "airflow_reduction",
+  "evidence": [
+    "PERIMETER_ZN_2 consistently >2.5C above setpoint"
+  ],
+  "recommended_action": "Inspect ductwork feeding the zone for leaks or blockages.",
+  "agent_reasoning": "Fault detected during arbitration check.",
+  "remediation_applied": "",
+  "status": "OPEN"
+}

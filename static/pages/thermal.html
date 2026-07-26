@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Thermal Map — SmartBMS</title>
+  <meta name="description" content="Live thermal floorplan showing zone temperatures, PMV comfort, humidity and setpoint control." />
+  <link rel="stylesheet" href="/css/main.css" />
+  <style>
+    .page-sub { font-size:.82rem; color:var(--text-4); margin-top:.25rem; }
+    .section-title { font-size:.75rem; font-weight:700; text-transform:uppercase; letter-spacing:.1em; color:var(--text-4); margin-bottom:.75rem; }
+
+    /* Zone Grid — 2 Columns Symmetric Layout */
+    .zone-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 1.2rem;
+    }
+    .zone-cell {
+      background: linear-gradient(145deg, rgba(15,23,42,0.9), rgba(30,41,59,0.8));
+      border-radius: 14px;
+      padding: 1.2rem 1.4rem;
+      border: 1px solid var(--border-def);
+      border-left: 4px solid var(--primary);
+      transition: transform .2s ease, box-shadow .2s ease;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .zone-cell:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,.4); border-color: rgba(59,130,246,0.4); }
+    .zone-cell.core { grid-column: span 2; border-left-color: var(--purple); background: linear-gradient(145deg, rgba(15,23,42,0.95), rgba(139,92,246,0.12)); }
+    .zone-cell.ok { border-left-color: var(--success); }
+    .zone-cell.warm { border-left-color: var(--warning); }
+    .zone-cell.hot { border-left-color: var(--danger); }
+    .zone-cell.cold { border-left-color: var(--cyan); }
+
+    .zone-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: .6rem; }
+    .zone-name { font-size:.72rem; font-weight:800; text-transform:uppercase; letter-spacing:.08em; color:var(--text-3); display:flex; align-items:center; gap:6px; }
+    .zone-body { display: flex; align-items: baseline; gap: 1rem; margin-bottom: .75rem; }
+    .zone-temp { font-size:2.2rem; font-weight:800; color:var(--text-1); line-height:1; }
+    .zone-temp .unit { font-size:1rem; color:var(--text-4); font-weight:500; }
+    
+    .zone-meta { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; }
+    .zone-sp { font-size:.72rem; color:var(--text-3); background:rgba(255,255,255,.06); padding:.25rem .6rem; border-radius:6px; border:1px solid var(--border-sub); }
+    .zone-hum { font-size:.72rem; color:var(--cyan); background:rgba(6,182,212,.08); padding:.25rem .6rem; border-radius:6px; }
+    .pmv-badge { font-size:.68rem; font-weight:700; padding:.25rem .65rem; border-radius:6px; text-transform:uppercase; letter-spacing:.05em; }
+    .pmv-ok { background:rgba(16,185,129,.15); color:var(--success); border:1px solid rgba(16,185,129,.3); }
+    .pmv-warn { background:rgba(245,158,11,.15); color:var(--warning); border:1px solid rgba(245,158,11,.3); }
+    .pmv-danger { background:rgba(239,68,68,.15); color:var(--danger); border:1px solid rgba(239,68,68,.3); }
+    
+    .zone-glow {
+      position:absolute; top:-20px; right:-20px; width:90px; height:90px;
+      border-radius:50%; opacity:.15; pointer-events:none; filter: blur(10px);
+    }
+    .zone-cell.ok .zone-glow { background:var(--success); }
+    .zone-cell.warm .zone-glow { background:var(--warning); }
+    .zone-cell.hot .zone-glow { background:var(--danger); }
+    .zone-cell.cold .zone-glow { background:var(--cyan); }
+    .zone-cell.core .zone-glow { background:var(--purple); }
+
+    /* Setpoint Controls Sidebar */
+    .sp-form { display:flex; flex-direction:column; gap:.75rem; }
+    .sp-zone-block { background:var(--bg-surface); border-radius:8px; padding:.75rem 1rem; border:1px solid var(--border-def); }
+    .sp-zone-name { font-size:.68rem; font-weight:800; text-transform:uppercase; letter-spacing:.08em; color:var(--text-3); margin-bottom:.5rem; }
+    .sp-inputs-row { display:grid; grid-template-columns: 1fr 1fr; gap:.6rem; }
+    .sp-item { display:flex; align-items:center; justify-content:space-between; background:var(--bg-card); padding:4px 8px; border-radius:6px; border:1px solid var(--border-sub); }
+    .sp-item label { font-size:.68rem; color:var(--text-4); font-weight:600; }
+    .sp-item input[type=number] {
+      background:transparent; border:none; color:var(--text-1);
+      font-size:.82rem; font-weight:700; width:45px; text-align:right; outline:none;
+    }
+    .apply-btn {
+      width:100%; padding:.75rem; background:linear-gradient(135deg, var(--primary), var(--purple));
+      color:#fff; border:none; border-radius:8px; font-size:.85rem; font-weight:700; cursor:pointer;
+      transition:all .2s; box-shadow: 0 4px 14px rgba(59,130,246,0.3);
+    }
+    .apply-btn:hover { filter:brightness(1.1); transform:translateY(-1px); }
+    .apply-btn:active { transform:scale(.98); }
+    .apply-msg { font-size:.75rem; text-align:center; margin-top:.5rem; min-height:1.2rem; font-weight:600; }
+    .apply-msg.ok { color:var(--success); }
+    .apply-msg.err { color:var(--danger); }
+
+    /* Legend */
+    .temp-legend { display:flex; gap:.75rem; flex-wrap:wrap; margin-bottom:1rem; }
+    .tl-item { display:flex; align-items:center; gap:.35rem; font-size:.7rem; color:var(--text-4); }
+    .tl-dot { width:8px; height:8px; border-radius:50%; }
+  </style>
+</head>
+<body>
+<div class="app-layout">
+
+  <!-- SIDEBAR -->
+  <nav class="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-icon">🏢</div>
+      <div class="logo-text">
+        <div class="logo-name">SmartBMS</div>
+        <div class="logo-sub">AI Autonomous</div>
+      </div>
+    </div>
+    <div class="sidebar-nav">
+      <div class="nav-section">Main</div>
+      <a class="nav-item" href="/dashboard"><span class="ni">⊞</span><span class="nl">Overview</span></a>
+      <div class="nav-section">Features</div>
+      <a class="nav-item" href="/pages/energy"><span class="ni">⚡</span><span class="nl">Energy Monitor</span></a>
+      <a class="nav-item active" href="/pages/thermal"><span class="ni">🌡️</span><span class="nl">Thermal Map</span></a>
+      <a class="nav-item" href="/pages/agents"><span class="ni">🤖</span><span class="nl">AI Agents</span></a>
+      <a class="nav-item" href="/pages/fault"><span class="ni">⚠️</span><span class="nl">Fault Detection</span><span class="nav-badge" id="fault-badge">0</span></a>
+      <a class="nav-item" href="/pages/audit"><span class="ni">📋</span><span class="nl">Audit Trail</span></a>
+      <a class="nav-item" href="/pages/kalman"><span class="ni">📐</span><span class="nl">Kalman Observer</span></a>
+    </div>
+    <div class="sidebar-bottom">
+      <div class="sys-row"><span class="s-dot" id="sys-dot"></span><span id="sys-text">Checking...</span></div>
+      <div class="cycle-info" id="cycle-display">Cycle 0</div>
+      <a class="logout-btn" href="/login" onclick="localStorage.removeItem('bms_auth')">Sign Out</a>
+    </div>
+  </nav>
+
+  <!-- MAIN AREA -->
+  <div class="main-area">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div>
+          <div class="breadcrumb">SmartBMS <b>/ Thermal Map</b></div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div class="ctrl-btns">
+          <button class="btn-ctrl btn-start" onclick="startSim()">▶ START</button>
+          <button class="btn-ctrl btn-step" id="btn-step" onclick="stepSim()">⏭ STEP</button>
+          <button class="btn-ctrl btn-stop" onclick="stopSim()">⏹ STOP</button>
+        </div>
+        <div class="user-pill"><div class="u-avatar">A</div><div class="u-name">Admin</div></div>
+      </div>
+    </header>
+
+    <div class="page-content">
+
+      <!-- PAGE HEADER -->
+      <div style="margin-bottom:1.5rem;">
+        <h1 style="font-size:1.4rem;font-weight:800;color:var(--text-1);margin:0;">🌡️ Thermal Map</h1>
+        <div class="page-sub">Live zone temperature, PMV comfort index, humidity &amp; setpoint management</div>
+      </div>
+
+      <!-- TOP STATS -->
+      <div class="g2-3" style="gap:1rem;margin-bottom:1.5rem;">
+        <div class="s-card">
+          <div class="s-label">Avg Temperature</div>
+          <div class="s-value" id="avg-temp">—</div>
+        </div>
+        <div class="s-card">
+          <div class="s-label">Avg PMV</div>
+          <div class="s-value" id="avg-pmv">—</div>
+        </div>
+        <div class="s-card">
+          <div class="s-label">Avg Humidity</div>
+          <div class="s-value" id="avg-hum">—</div>
+        </div>
+        <div class="s-card">
+          <div class="s-label">Zones in Comfort</div>
+          <div class="s-value" style="color:var(--success);" id="zones-ok">—</div>
+        </div>
+      </div>
+
+      <!-- MAIN 2-COL -->
+      <div style="display:grid;grid-template-columns:1fr 320px;gap:1.5rem;">
+
+        <!-- LEFT: Zone Grid -->
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
+            <div class="section-title" style="margin:0;">Zone Floorplan</div>
+            <div class="live-pill"><div class="live-dot"></div> Live · 8s</div>
+          </div>
+          <div class="temp-legend">
+            <div class="tl-item"><div class="tl-dot" style="background:var(--cyan)"></div>&lt; 19°C Cold</div>
+            <div class="tl-item"><div class="tl-dot" style="background:var(--success)"></div>19–22°C Optimal</div>
+            <div class="tl-item"><div class="tl-dot" style="background:var(--warning)"></div>22–25°C Warm</div>
+            <div class="tl-item"><div class="tl-dot" style="background:var(--danger)"></div>&gt; 25°C Hot</div>
+          </div>
+          <div class="zone-grid" id="zone-grid">
+            <div class="zone-cell" style="grid-column:span 3;"><div class="empty">⏳ Loading zone data...</div></div>
+          </div>
+        </div>
+
+        <!-- RIGHT: Setpoint Controls -->
+        <div class="card" style="align-self:start;">
+          <div class="section-title">Setpoint Controls</div>
+          <div class="sp-form" id="sp-form">
+            <!-- dynamically injected -->
+          </div>
+          <div style="margin-top:1rem;">
+            <button class="apply-btn" onclick="applySetpoints()">⚙ Apply Setpoints</button>
+            <div class="apply-msg" id="apply-msg"></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="/js/common.js"></script>
+<script src="/js/aria.js"></script>
+<script>
+checkAuth();
+
+const ZONES = ['PERIMETER_ZN_1','PERIMETER_ZN_2','PERIMETER_ZN_3','PERIMETER_ZN_4','CORE_ZN'];
+const ZONE_LABELS = {
+  PERIMETER_ZN_1: 'Perimeter North',
+  PERIMETER_ZN_2: 'Perimeter East',
+  PERIMETER_ZN_3: 'Perimeter South',
+  PERIMETER_ZN_4: 'Perimeter West',
+  CORE_ZN: 'Core Zone (Central)',
+};
+
+function tempClass(t) {
+  if (t < 19) return 'cold';
+  if (t <= 22) return 'ok';
+  if (t <= 25) return 'warm';
+  return 'hot';
+}
+
+function pmvClass(pmv) {
+  if (Math.abs(pmv) <= 0.5) return 'pmv-ok';
+  if (Math.abs(pmv) <= 1.0) return 'pmv-warn';
+  return 'pmv-danger';
+}
+
+function pmvLabel(pmv) {
+  if (Math.abs(pmv) <= 0.5) return 'Comfortable';
+  if (Math.abs(pmv) <= 1.0) return 'Warm';
+  return 'Discomfort';
+}
+
+function normZone(z) {
+  if (!z) return { temp: 22.0, cool: 24.0, heat: 20.0, pmv: 0.0, ppd: 5.0, hum: 50.0 };
+  return {
+    temp: z.temp_c ?? z.temperature ?? z.temp ?? 22.0,
+    cool: z.setpoint_cooling ?? z.setpoint_cool ?? z.cool_sp ?? 24.0,
+    heat: z.setpoint_heating ?? z.setpoint_heat ?? z.heat_sp ?? 20.0,
+    pmv:  z.pmv ?? z.pmv_ashrae ?? 0.0,
+    ppd:  z.ppd ?? z.ppd_ashrae ?? 5.0,
+    hum:  z.humidity ?? 50.0
+  };
+}
+
+const ZONE_ICONS = {
+  PERIMETER_ZN_1: '🧭',
+  PERIMETER_ZN_2: '🌅',
+  PERIMETER_ZN_3: '☀️',
+  PERIMETER_ZN_4: '🌇',
+  CORE_ZN: '🏢'
+};
+
+function buildZoneCard(zid, rawZ) {
+  const z = normZone(rawZ);
+  const tc = tempClass(z.temp);
+  const pc = pmvClass(z.pmv);
+  const isCore = zid === 'CORE_ZN';
+  const icon = ZONE_ICONS[zid] || '🏢';
+  return `
+  <div class="zone-cell ${tc}${isCore ? ' core' : ''}">
+    <div class="zone-glow"></div>
+    <div class="zone-header">
+      <div class="zone-name">${icon} ${ZONE_LABELS[zid] || zid}</div>
+      <span class="pmv-badge ${pc}">${pmvLabel(z.pmv)} (${z.pmv >= 0 ? '+' : ''}${z.pmv.toFixed(2)})</span>
+    </div>
+    <div class="zone-body">
+      <div class="zone-temp">${z.temp.toFixed(1)}<span class="unit">°C</span></div>
+      <div style="font-size:.72rem;color:var(--text-4);">PPD: <strong style="color:var(--text-2);">${z.ppd.toFixed(1)}%</strong></div>
+    </div>
+    <div class="zone-meta">
+      <span class="zone-sp">❄ Cool ${z.cool.toFixed(1)}°C</span>
+      <span class="zone-sp">🔥 Heat ${z.heat.toFixed(1)}°C</span>
+      <span class="zone-hum">💧 ${z.hum.toFixed(1)}% RH</span>
+    </div>
+  </div>`;
+}
+
+function buildSpForm(zones) {
+  return ZONES.map(zid => {
+    const z = normZone(zones[zid]);
+    const icon = ZONE_ICONS[zid] || '🏢';
+    return `
+    <div class="sp-zone-block">
+      <div class="sp-zone-name">${icon} ${ZONE_LABELS[zid]||zid}</div>
+      <div class="sp-inputs-row">
+        <div class="sp-item">
+          <label>Cool</label>
+          <input type="number" id="cool-${zid}" value="${z.cool.toFixed(1)}" min="18" max="28" step="0.5" />
+        </div>
+        <div class="sp-item">
+          <label>Heat</label>
+          <input type="number" id="heat-${zid}" value="${z.heat.toFixed(1)}" min="16" max="24" step="0.5" />
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function refreshThermal() {
+  try {
+    const r = await fetch('/api/state');
+    if (!r.ok) throw new Error('API request failed');
+    const d = await r.json();
+    const rawZones = d.zones || {};
+
+    // Stats using normalized zones
+    const parsedZones = {};
+    ZONES.forEach(z => { parsedZones[z] = normZone(rawZones[z]); });
+
+    const temps = ZONES.map(z => parsedZones[z].temp);
+    const pmvs = ZONES.map(z => parsedZones[z].pmv);
+    const hums = ZONES.map(z => parsedZones[z].hum);
+    const comfortCount = ZONES.filter(z => Math.abs(parsedZones[z].pmv) <= 0.5).length;
+
+    const avg = arr => arr.length ? (arr.reduce((a,b)=>a+b,0)/arr.length) : 0;
+    const avgT = avg(temps); const avgP = avg(pmvs); const avgH = avg(hums);
+
+    document.getElementById('avg-temp').textContent = avgT.toFixed(1)+'°C';
+    document.getElementById('avg-pmv').textContent = avgP.toFixed(2);
+    document.getElementById('avg-hum').textContent = avgH.toFixed(1)+'%';
+    document.getElementById('zones-ok').textContent = comfortCount + ' / ' + ZONES.length;
+
+    // Zone grid
+    document.getElementById('zone-grid').innerHTML = ZONES.map(z => buildZoneCard(z, rawZones[z])).join('');
+
+    // Setpoint form
+    const form = document.getElementById('sp-form');
+    if (!form.children.length) {
+      form.innerHTML = buildSpForm(rawZones);
+    }
+
+  } catch(e) {
+    console.error('Thermal map refresh error:', e);
+    document.getElementById('zone-grid').innerHTML = '<div class="zone-cell" style="grid-column:span 3;"><div class="empty">⚠️ Failed to load state. Retrying...</div></div>';
+  }
+}
+
+async function applySetpoints() {
+  const msg = document.getElementById('apply-msg');
+  const payload = {};
+  ZONES.forEach(z => {
+    const cool = document.getElementById('cool-'+z);
+    const heat = document.getElementById('heat-'+z);
+    if (cool && heat) {
+      payload[z] = {
+        setpoint_cool: parseFloat(cool.value),
+        setpoint_heat: parseFloat(heat.value)
+      };
+    }
+  });
+  try {
+    const r = await fetch('/api/setpoints', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(payload)
+    });
+    if (r.ok) {
+      msg.textContent = '✓ Setpoints applied successfully!'; msg.className = 'apply-msg ok';
+    } else {
+      msg.textContent = '⚠ Server rejected setpoints.'; msg.className = 'apply-msg err';
+    }
+  } catch {
+    msg.textContent = '⚠ Could not reach server.'; msg.className = 'apply-msg err';
+  }
+  setTimeout(() => { msg.textContent = ''; msg.className = 'apply-msg'; }, 4000);
+}
+
+refreshThermal();
+setInterval(refreshThermal, 8000);
+</script>
+</body>
+</html>

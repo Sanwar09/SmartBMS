@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In — SmartBMS</title>
+  <link rel="stylesheet" href="/css/main.css" />
+  <style>
+    .login-brand-ico {
+      width: 72px; height: 72px;
+      background: linear-gradient(135deg, #3b82f6, #60a5fa);
+      border-radius: 20px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 34px;
+      margin: 0 auto 24px;
+      box-shadow: 0 12px 40px rgba(59,130,246,0.4);
+    }
+    .login-brand-name { font-size: 36px; font-weight: 900; letter-spacing: -1px; margin-bottom: 10px; }
+    .login-brand-tag  { font-size: 13px; color: var(--text-3); max-width: 300px; line-height: 1.6; }
+    .login-feature    { display: flex; align-items: center; gap: 10px; margin-top: 20px; font-size: 13px; color: var(--text-3); }
+    .lf-ico           { width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
+    .pw-toggle { position: relative; }
+    .pw-toggle .form-input { padding-right: 40px; }
+    .pw-eye {
+      position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+      background: none; border: none; cursor: pointer;
+      color: var(--text-4); font-size: 14px; padding: 0;
+    }
+    .err-msg { color: var(--danger); font-size: 12px; margin-top: -10px; margin-bottom: 12px; display: none; }
+    .err-msg.show { display: block; }
+  </style>
+</head>
+<body>
+
+<div class="login-page">
+  <!-- Left branding panel -->
+  <div class="login-l">
+    <div style="max-width:360px;text-align:center;">
+      <div class="login-brand-ico">🏢</div>
+      <div class="login-brand-name">SmartBMS</div>
+      <div class="login-brand-tag">AI-Powered Autonomous Smart Building Management System with 5-Agent Pipeline and EnergyPlus Integration</div>
+      <div style="margin-top:36px;text-align:left;">
+        <div class="login-feature">
+          <div class="lf-ico" style="background:rgba(59,130,246,0.15);">⚡</div>
+          <div>Real-time energy optimization with dual counterfactual simulation</div>
+        </div>
+        <div class="login-feature">
+          <div class="lf-ico" style="background:rgba(16,185,129,0.15);">🤖</div>
+          <div>5 AI agents reasoning with Groq LLaMA via FastMCP</div>
+        </div>
+        <div class="login-feature">
+          <div class="lf-ico" style="background:rgba(245,158,11,0.15);">🔍</div>
+          <div>Explainable AI with natural language audit trail</div>
+        </div>
+        <div class="login-feature">
+          <div class="lf-ico" style="background:rgba(139,92,246,0.15);">📐</div>
+          <div>Kalman self-correcting observer for state estimation</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right form panel -->
+  <div class="login-r">
+    <div class="login-form">
+      <div class="login-logo">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+          <div style="width:28px;height:28px;background:linear-gradient(135deg,#3b82f6,#60a5fa);border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:13px;">🏢</div>
+          <span style="font-size:14px;font-weight:700;color:var(--text-3);">SmartBMS</span>
+        </div>
+      </div>
+
+      <h1 class="login-title">Welcome back</h1>
+      <p class="login-sub">Sign in to access the building dashboard</p>
+
+      <div class="login-hint">
+        🔑 Demo credentials pre-filled: <strong>admin</strong> / <strong>admin123</strong>
+      </div>
+
+      <form id="login-form" onsubmit="doLogin(event)">
+        <div class="form-group">
+          <label class="form-label" for="email">Username or Email</label>
+          <input class="form-input" id="email" type="text" value="admin" autocomplete="username" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="password">Password</label>
+          <div class="pw-toggle">
+            <input class="form-input" id="password" type="password" value="admin123" autocomplete="current-password" required />
+            <button type="button" class="pw-eye" onclick="togglePw()" id="pw-eye">👁️</button>
+          </div>
+        </div>
+        <div class="err-msg" id="err-msg">Invalid credentials. Use admin / admin123</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-3);cursor:pointer;">
+            <input type="checkbox" checked style="accent-color:var(--primary);" /> Remember me
+          </label>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block btn-lg" id="login-btn">
+          Sign In →
+        </button>
+      </form>
+
+      <div style="margin-top:20px;font-size:11px;color:var(--text-5);text-align:center;">
+        <a href="/" style="color:var(--text-4);">← Back to Home</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+function doLogin(e) {
+  e.preventDefault();
+  const user = document.getElementById('email').value.trim();
+  const pass = document.getElementById('password').value;
+  const err  = document.getElementById('err-msg');
+  const btn  = document.getElementById('login-btn');
+
+  err.classList.remove('show');
+  btn.textContent = 'Signing in...';
+  btn.disabled = true;
+
+  setTimeout(() => {
+    if ((user === 'admin' || user === 'admin@smartbms.ai') && pass === 'admin123') {
+      localStorage.setItem('bms_auth', '1');
+      localStorage.setItem('bms_user', 'Admin');
+      window.location.href = '/dashboard';
+    } else {
+      err.classList.add('show');
+      btn.textContent = 'Sign In →';
+      btn.disabled = false;
+      document.getElementById('password').focus();
+    }
+  }, 600);
+}
+
+function togglePw() {
+  const inp = document.getElementById('password');
+  const eye = document.getElementById('pw-eye');
+  if (inp.type === 'password') {
+    inp.type = 'text';
+    eye.textContent = '🙈';
+  } else {
+    inp.type = 'password';
+    eye.textContent = '👁️';
+  }
+}
+
+</script>
+</body>
+</html>

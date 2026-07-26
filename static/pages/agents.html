@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Agents — SmartBMS</title>
+  <meta name="description" content="Live AI agent pipeline — Perception, Comfort Analyst, Carbon Strategist, Arbiter, and Execution Engine status and thought stream." />
+  <link rel="stylesheet" href="/css/main.css" />
+  <style>
+    .page-sub { font-size:.8rem; color:var(--text-4); margin-top:.2rem; }
+    .section-title { font-size:.75rem; font-weight:700; text-transform:uppercase; letter-spacing:.1em; color:var(--text-4); margin-bottom:1rem; }
+
+    /* Agent cards */
+    .agent-cards { display:flex; gap:.9rem; margin-bottom:1.5rem; flex-wrap:wrap; }
+    .agent-card {
+      flex:1; min-width:140px; background:var(--bg-card); border-radius:12px;
+      padding:1rem 1.1rem; border:1px solid var(--border);
+      border-top: 3px solid var(--primary);
+      transition: transform .2s, box-shadow .2s;
+    }
+    .agent-card:hover { transform:translateY(-2px); box-shadow:0 8px 24px rgba(0,0,0,.3); }
+    .agent-card.c0 { border-top-color: var(--primary); }
+    .agent-card.c1 { border-top-color: var(--success); }
+    .agent-card.c2 { border-top-color: var(--warning); }
+    .agent-card.c3 { border-top-color: var(--purple); }
+    .agent-card.c4 { border-top-color: var(--cyan); }
+    .ac-icon { font-size:1.5rem; margin-bottom:.5rem; }
+    .ac-name { font-size:.72rem; font-weight:700; color:var(--text-2); margin-bottom:.35rem; text-transform:uppercase; letter-spacing:.06em; }
+    .ac-count { font-size:.68rem; color:var(--text-5); margin-top:.4rem; }
+    .status-badge { font-size:.62rem; font-weight:700; padding:.2rem .55rem; border-radius:6px; text-transform:uppercase; display:inline-block; }
+    .sb-active { background:rgba(16,185,129,.2); color:var(--success); }
+    .sb-idle   { background:rgba(100,116,139,.15); color:var(--text-4); }
+    .sb-done   { background:rgba(59,130,246,.2); color:var(--primary); }
+
+    /* Thought stream */
+    .thought-stream {
+      background: var(--bg-card); border-radius:14px; border:1px solid var(--border);
+      height: 460px; overflow-y:auto; padding:.5rem;
+      display:flex; flex-direction:column; gap:.4rem;
+      scroll-behavior: smooth;
+    }
+    .thought-stream::-webkit-scrollbar { width:4px; }
+    .thought-stream::-webkit-scrollbar-thumb { background:rgba(255,255,255,.15); border-radius:4px; }
+
+    .thought-item {
+      background: var(--bg-surface); border-radius:8px;
+      padding:.65rem .85rem;
+      border-left: 3px solid var(--primary);
+      animation: fadeSlide .3s ease;
+    }
+    @keyframes fadeSlide { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:translateY(0); } }
+    .thought-item.c0 { border-left-color: var(--primary); }
+    .thought-item.c1 { border-left-color: var(--success); }
+    .thought-item.c2 { border-left-color: var(--warning); }
+    .thought-item.c3 { border-left-color: var(--purple); }
+    .thought-item.c4 { border-left-color: var(--cyan); }
+    .ti-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:.3rem; }
+    .ti-agent { font-size:.65rem; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
+    .ti-agent.c0 { color:var(--primary); }
+    .ti-agent.c1 { color:var(--success); }
+    .ti-agent.c2 { color:var(--warning); }
+    .ti-agent.c3 { color:var(--purple); }
+    .ti-agent.c4 { color:var(--cyan); }
+    .ti-ts { font-size:.62rem; color:var(--text-5); }
+    .ti-text { font-size:.78rem; color:var(--text-3); line-height:1.45; }
+
+    /* Right sidebar */
+    .agents-layout { display:grid; grid-template-columns:1fr 320px; gap:1.5rem; }
+    .llm-box {
+      background:var(--bg-card); border-radius:14px; border:1px solid var(--border);
+      padding:1rem; font-size:.75rem; color:var(--text-3); line-height:1.6;
+      max-height:250px; overflow-y:auto; white-space:pre-wrap; word-break:break-word;
+    }
+    .sp-applied { display:flex; flex-direction:column; gap:.4rem; }
+    .sp-row-item { display:flex; justify-content:space-between; align-items:center;
+      padding:.4rem .6rem; background:var(--bg-surface); border-radius:6px; font-size:.75rem; }
+    .sp-zone-tag { color:var(--text-4); }
+    .sp-val { color:var(--text-2); font-weight:600; }
+
+    .pipeline-arrow { text-align:center; color:var(--text-5); font-size:1rem; padding:.2rem 0; }
+  </style>
+</head>
+<body>
+<div class="app-layout">
+
+  <!-- SIDEBAR -->
+  <nav class="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-icon">🏢</div>
+      <div class="logo-text">
+        <div class="logo-name">SmartBMS</div>
+        <div class="logo-sub">AI Autonomous</div>
+      </div>
+    </div>
+    <div class="sidebar-nav">
+      <div class="nav-section">Main</div>
+      <a class="nav-item" href="/dashboard"><span class="ni">⊞</span><span class="nl">Overview</span></a>
+      <div class="nav-section">Features</div>
+      <a class="nav-item" href="/pages/energy"><span class="ni">⚡</span><span class="nl">Energy Monitor</span></a>
+      <a class="nav-item" href="/pages/thermal"><span class="ni">🌡️</span><span class="nl">Thermal Map</span></a>
+      <a class="nav-item active" href="/pages/agents"><span class="ni">🤖</span><span class="nl">AI Agents</span></a>
+      <a class="nav-item" href="/pages/fault"><span class="ni">⚠️</span><span class="nl">Fault Detection</span><span class="nav-badge" id="fault-badge">0</span></a>
+      <a class="nav-item" href="/pages/audit"><span class="ni">📋</span><span class="nl">Audit Trail</span></a>
+      <a class="nav-item" href="/pages/kalman"><span class="ni">📐</span><span class="nl">Kalman Observer</span></a>
+    </div>
+    <div class="sidebar-bottom">
+      <div class="sys-row"><span class="s-dot" id="sys-dot"></span><span id="sys-text">Checking...</span></div>
+      <div class="cycle-info" id="cycle-display">Cycle 0</div>
+      <a class="logout-btn" href="/login" onclick="localStorage.removeItem('bms_auth')">Sign Out</a>
+    </div>
+  </nav>
+
+  <!-- MAIN AREA -->
+  <div class="main-area">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div>
+          <div class="breadcrumb">SmartBMS <b>/ AI Agents</b></div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div class="ctrl-btns">
+          <button class="btn-ctrl btn-start" onclick="startSim()">▶ START</button>
+          <button class="btn-ctrl btn-step" id="btn-step" onclick="stepSim()">⏭ STEP</button>
+          <button class="btn-ctrl btn-stop" onclick="stopSim()">⏹ STOP</button>
+        </div>
+        <div class="user-pill"><div class="u-avatar">A</div><div class="u-name">Admin</div></div>
+      </div>
+    </header>
+
+    <div class="page-content">
+
+      <!-- PAGE HEADER -->
+      <div style="margin-bottom:1.5rem;">
+        <h1 style="font-size:1.4rem;font-weight:800;color:var(--text-1);margin:0;">🤖 AI Agent Pipeline</h1>
+        <div class="page-sub">Multi-agent LLM reasoning chain — Perception → Analysis → Strategy → Arbitration → Execution</div>
+      </div>
+
+      <!-- AGENT CARDS ROW -->
+      <div class="agent-cards" id="agent-cards">
+        <!-- dynamically rendered -->
+        <div class="agent-card c0"><div class="ac-icon">👁️</div><div class="ac-name">Perception</div><div class="status-badge sb-idle">Idle</div></div>
+        <div class="agent-card c1"><div class="ac-icon">🧪</div><div class="ac-name">Comfort Analyst</div><div class="status-badge sb-idle">Idle</div></div>
+        <div class="agent-card c2"><div class="ac-icon">🌿</div><div class="ac-name">Carbon Strategist</div><div class="status-badge sb-idle">Idle</div></div>
+        <div class="agent-card c3"><div class="ac-icon">⚖️</div><div class="ac-name">Arbiter</div><div class="status-badge sb-idle">Idle</div></div>
+        <div class="agent-card c4"><div class="ac-icon">⚙️</div><div class="ac-name">Exec Engine</div><div class="status-badge sb-idle">Idle</div></div>
+      </div>
+
+      <!-- MAIN AREA: thought stream + right panel -->
+      <div class="agents-layout">
+
+        <!-- LEFT: Thought Stream -->
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
+            <div class="section-title" style="margin:0;">Live Thought Stream</div>
+            <div class="live-pill"><div class="live-dot"></div> Polling 5s</div>
+          </div>
+          <div class="thought-stream" id="thought-stream">
+            <div style="padding:2rem;text-align:center;color:var(--text-5);font-size:.8rem;">
+              ⏳ Waiting for agent activity — start the simulation to see thoughts...
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT SIDEBAR -->
+        <div style="display:flex;flex-direction:column;gap:1.25rem;">
+
+          <!-- Last LLM Response -->
+          <div class="card">
+            <div class="section-title">Last LLM Response</div>
+            <div class="llm-box" id="llm-box">No LLM response yet.</div>
+          </div>
+
+          <!-- Current Setpoints -->
+          <div class="card">
+            <div class="section-title">Applied Setpoints</div>
+            <div class="sp-applied" id="sp-applied">
+              <div style="font-size:.75rem;color:var(--text-5);">—</div>
+            </div>
+          </div>
+
+          <!-- Pipeline diagram -->
+          <div class="card">
+            <div class="section-title">Pipeline Order</div>
+            <div style="font-size:.75rem;">
+              <div style="padding:.5rem .7rem;background:rgba(59,130,246,.12);border-radius:7px;color:var(--primary);font-weight:600;">1. Perception</div>
+              <div class="pipeline-arrow">↓</div>
+              <div style="padding:.5rem .7rem;background:rgba(16,185,129,.1);border-radius:7px;color:var(--success);font-weight:600;">2. Comfort Analyst</div>
+              <div class="pipeline-arrow">↓</div>
+              <div style="padding:.5rem .7rem;background:rgba(245,158,11,.1);border-radius:7px;color:var(--warning);font-weight:600;">3. Carbon Strategist</div>
+              <div class="pipeline-arrow">↓</div>
+              <div style="padding:.5rem .7rem;background:rgba(139,92,246,.12);border-radius:7px;color:var(--purple);font-weight:600;">4. Arbiter/Negotiator</div>
+              <div class="pipeline-arrow">↓</div>
+              <div style="padding:.5rem .7rem;background:rgba(6,182,212,.1);border-radius:7px;color:var(--cyan);font-weight:600;">5. Execution Engine</div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="/js/common.js"></script>
+<script src="/js/aria.js"></script>
+<script>
+checkAuth();
+
+const AGENT_DEFS = [
+  { keys: ['agent1', 'perception'], label: 'Perception Agent', icon: '👁️', c: 'c0' },
+  { keys: ['agent2', 'comfort'],    label: 'Comfort Analyst',  icon: '🧪', c: 'c1' },
+  { keys: ['agent3', 'carbon'],     label: 'Carbon Strategist',icon: '🌿', c: 'c2' },
+  { keys: ['agent4', 'arbiter'],    label: 'Arbiter Agent',    icon: '⚖️', c: 'c3' },
+  { keys: ['agent5', 'execution'],  label: 'Execution Engine', icon: '⚙️', c: 'c4' },
+];
+
+let thoughtLog = [];
+
+function statusBadge(s) {
+  if (!s || s === 'idle') return '<span class="status-badge sb-idle">Idle</span>';
+  if (s === 'active' || s === 'running') return '<span class="status-badge sb-active">Active</span>';
+  return '<span class="status-badge sb-done">Done</span>';
+}
+
+function ts(iso) {
+  try { return new Date(iso).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}); }
+  catch { return iso || ''; }
+}
+
+function getAgentIndex(name) {
+  if (!name) return 0;
+  const s = String(name).toLowerCase();
+  for (let i = 0; i < AGENT_DEFS.length; i++) {
+    if (AGENT_DEFS[i].keys.some(k => s.includes(k))) return i;
+  }
+  return 0;
+}
+
+function formatText(val) {
+  if (!val) return '';
+  if (typeof val === 'object') {
+    if (val.thermal_analysis) return val.thermal_analysis;
+    if (val.comfort_narrative) return val.comfort_narrative;
+    if (val.carbon_narrative) return val.carbon_narrative;
+    if (val.arbitration_narrative) return val.arbitration_narrative;
+    if (val.execution_summary) return val.execution_summary;
+    return JSON.stringify(val);
+  }
+  return String(val);
+}
+
+function addThought(agentName, timestamp, reasoning, decision) {
+  const idx = getAgentIndex(agentName);
+  const d = AGENT_DEFS[idx];
+  const bodyText = formatText(reasoning) || formatText(decision) || 'Executed optimization cycle';
+  
+  const el = document.createElement('div');
+  el.className = `thought-item ${d.c}`;
+  el.innerHTML = `
+    <div class="ti-header">
+      <div class="ti-agent ${d.c}">${d.icon} ${d.label} (${agentName})</div>
+      <div class="ti-ts">${ts(timestamp)}</div>
+    </div>
+    <div class="ti-text">${esc(bodyText)}</div>`;
+  return el;
+}
+
+async function refreshAgents() {
+  try {
+    const r = await fetch('/api/agents');
+    if (!r.ok) throw new Error();
+    const d = await r.json();
+    const agents = d.agents || [];
+
+    const cardsEl = document.getElementById('agent-cards');
+    if (agents.length) {
+      cardsEl.innerHTML = AGENT_DEFS.map((def, i) => {
+        const a = agents[i] || {};
+        return `
+        <div class="agent-card c${i}">
+          <div class="ac-icon">${def.icon}</div>
+          <div class="ac-name">${def.label}</div>
+          ${statusBadge(a.status || (d.cycle_count > 0 ? 'active' : 'idle'))}
+          <div class="ac-count">Runs: ${d.cycle_count || 0}</div>
+        </div>`;
+      }).join('');
+    }
+
+    if (d.thoughts && d.thoughts.length) {
+      const last = d.thoughts[d.thoughts.length - 1];
+      document.getElementById('llm-box').textContent = formatText(last.reasoning || last.output || last);
+    }
+
+  } catch(e) {}
+}
+
+async function refreshAudit() {
+  try {
+    const r = await fetch('/api/audit?limit=20');
+    if (!r.ok) throw new Error();
+    const d = await r.json();
+    const entries = (d.entries || []).slice();
+
+    if (!entries.length) return;
+
+    const stream = document.getElementById('thought-stream');
+    const seenIds = new Set(thoughtLog);
+
+    const newEntries = entries.filter(e => !seenIds.has(e.id));
+    if (!newEntries.length && stream.children.length > 0) return;
+
+    // Clear placeholder if needed
+    if (stream.children.length === 1 && stream.firstChild.innerText && stream.firstChild.innerText.includes('Waiting for agent')) {
+      stream.innerHTML = '';
+    }
+
+    const itemsToRender = newEntries.length ? newEntries : entries.slice(-10);
+    itemsToRender.forEach(entry => {
+      if (entry.id) thoughtLog.push(entry.id);
+      const el = addThought(entry.agent, entry.timestamp, entry.reasoning, entry.decision);
+      stream.appendChild(el);
+    });
+
+    while (stream.children.length > 30) stream.removeChild(stream.firstChild);
+    stream.scrollTop = stream.scrollHeight;
+
+    // Applied setpoints
+    const latest = entries[entries.length - 1];
+    if (latest) {
+      const existing = document.getElementById('sp-applied');
+      existing.innerHTML = entries.slice(-5).reverse().map(e => `
+        <div class="sp-row-item">
+          <span class="sp-zone-tag">${e.agent || 'Agent'}</span>
+          <span class="sp-val">${formatText(e.decision).substring(0,35)}</span>
+        </div>`).join('');
+    }
+
+  } catch(e) {}
+}
+
+refreshAgents();
+refreshAudit();
+setInterval(() => { refreshAgents(); refreshAudit(); }, 5000);
+</script>
+</body>
+</html>
